@@ -86,3 +86,40 @@ test("keeps both players on the same valid input and stacks them on narrow scree
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("sorting-comparison.png"), fullPage: true });
 });
+
+test("shares both lessons and the applied array, excluding draft edits", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/visualizations/compare?unrelated=private");
+  await page.getByLabel("Left algorithm").selectOption("insertion-sort");
+  await page.getByLabel("Right algorithm").selectOption("selection-sort");
+  await page.getByLabel("Shared array").fill("3, -2, 3, 0");
+  await page.getByRole("button", { name: "Apply to both" }).click();
+  await page.getByLabel("Shared array").fill("7, 9");
+  await page.getByRole("button", { name: "Share comparison" }).click();
+  await expect(page.getByText("Comparison link copied.")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).not.toContain("unrelated");
+  await page.goto(link);
+  await expect(page.getByLabel("Shared array")).toHaveValue("3, -2, 3, 0");
+  await expect(page.getByLabel("Left algorithm")).toHaveValue("insertion-sort");
+  await expect(page.getByLabel("Right algorithm")).toHaveValue("selection-sort");
+});
+
+test("recovers from an invalid comparison and supports manual copying", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", { value: undefined }),
+  );
+  await page.goto("/visualizations/compare?compare=v1:bfs:merge-sort:3,5");
+  const warning = page.getByText(/This comparison link is invalid/);
+  await expect(warning).toBeVisible();
+  await page.getByRole("link", { name: "Clear invalid link" }).click();
+  await expect(page).toHaveURL(/\/visualizations\/compare$/);
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByLabel("Left algorithm")).toHaveValue("bubble-sort");
+  await expect(page.getByLabel("Right algorithm")).toHaveValue("merge-sort");
+  await page.getByRole("button", { name: "Share comparison" }).click();
+  await expect(page.getByLabel("Copy this comparison link")).toHaveValue(/compare=v1/);
+});
