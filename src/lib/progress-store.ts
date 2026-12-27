@@ -1155,8 +1155,8 @@ export function useProgressActions() {
         apply(id, (entry) => setRevision(!entry.needsRevision));
       },
 
-      markCompleted(id: string): void {
-        apply(id, (entry) => ({
+      markCompleted(id: string): boolean {
+        return apply(id, (entry) => ({
           completed: true,
           completedAt: entry.completedAt ?? new Date().toISOString(),
         }));

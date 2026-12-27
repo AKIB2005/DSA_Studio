@@ -118,6 +118,7 @@ function StudyWorkspace({ owner, initialMode }: { owner: string; initialMode?: S
     return items.length ? { ...savedSession, items } : null;
   }, [savedSession, ready, progress, today]);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [actionError, setActionError] = useState("");
   const notesTrigger = useRef<HTMLButtonElement>(null);
   const preview = useMemo(
     () => (ready && !session ? buildStudyPlan(options, progress, today) : []),
@@ -130,17 +131,29 @@ function StudyWorkspace({ owner, initialMode }: { owner: string; initialMode?: S
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setActionError("");
     if (ready && preview.length > 0) save({ version: 1, mode: options.mode, items: preview });
   }
 
   function advance(action: "done" | "skipped" | "flag", rating?: Rating) {
     if (!ready || !session || !current) return;
+    setActionError("");
     if (action === "done") {
       if (current.kind === "revision") {
-        if (!rating || !markReviewed(current.problemId, rating)) return;
-      } else markCompleted(current.problemId);
+        if (!rating) return;
+        if (!markReviewed(current.problemId, rating)) {
+          setActionError("Could not save your review. Try again.");
+          return;
+        }
+      } else if (!markCompleted(current.problemId)) {
+        setActionError("Could not mark this problem solved. Try again.");
+        return;
+      }
     }
-    if (action === "flag" && !flagForRevision(current.problemId)) return;
+    if (action === "flag" && !flagForRevision(current.problemId)) {
+      setActionError("Could not save this problem for revision. Try again.");
+      return;
+    }
     const status = action === "done" ? "done" : "skipped";
     save({
       ...session,
@@ -350,6 +363,11 @@ function StudyWorkspace({ owner, initialMode }: { owner: string; initialMode?: S
                   </Button>
                 )}
               </div>
+              {actionError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {actionError}
+                </p>
+              )}
               <ProblemNotesDialog
                 problemId={problem.id}
                 problemTitle={problem.title}
@@ -378,7 +396,13 @@ function StudyWorkspace({ owner, initialMode }: { owner: string; initialMode?: S
                   </div>
                 ))}
               </dl>
-              <Button type="button" onClick={() => save(null)}>
+              <Button
+                type="button"
+                onClick={() => {
+                  setActionError("");
+                  save(null);
+                }}
+              >
                 Plan another session <ArrowRight aria-hidden="true" />
               </Button>
               {session.mode === "sheet" && (
@@ -457,7 +481,14 @@ function StudyWorkspace({ owner, initialMode }: { owner: string; initialMode?: S
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Keep studying</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => save(null)}>End session</AlertDialogAction>
+                    <AlertDialogAction
+                      onClick={() => {
+                        setActionError("");
+                        save(null);
+                      }}
+                    >
+                      End session
+                    </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
