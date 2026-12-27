@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CopySharedSheet } from "@/components/CopySharedSheet";
 import { getSafeRedirect } from "@/lib/auth/redirect";
 import { redactShareToken } from "@/lib/redact-share-token";
-import { copySharedSheet, saveSheet } from "@/lib/sheets.functions";
+import { copySharedSheet, deleteSheet, saveSheet } from "@/lib/sheets.functions";
 
 const TOKEN = "graphs-" + "ab".repeat(24);
+const SECOND_TOKEN = "graphs-" + "cd".repeat(24);
 const VERSION = "2026-12-08T12:00:00+00:00";
 
 interface Row {
@@ -33,17 +34,44 @@ vi.mock("@tanstack/react-start", () => {
   const supabase = {
     rpc: async (name: string, args: { p_token: string }) => ({
       data:
-        name === "read_shared_sheet" && args.p_token === "graphs-" + "ab".repeat(24)
+        name === "read_shared_sheet" && /^graphs-(ab|cd)+$/.test(args.p_token)
           ? state.snapshot
           : null,
       error: null,
     }),
     from: () => ({
-      insert: async (row: Record<string, unknown>) => {
-        if (state.failure) return { error: state.failure };
-        if (rows().some(({ id }) => id === row.id)) return { error: { code: "23505" } };
-        rows().push({ ...row, updated_at: "2026-12-08T12:00:00+00:00", published_at: null });
-        return { error: null };
+      upsert: (
+        row: Record<string, unknown>,
+        options: { onConflict: string; ignoreDuplicates: boolean },
+      ) => ({
+        select: async () => {
+          if (state.failure) return { data: null, error: state.failure };
+          const keys = options.onConflict.split(",");
+          if (rows().some((entry) => keys.every((key) => entry[key] === row[key])))
+            return options.ignoreDuplicates
+              ? { data: [], error: null }
+              : { data: null, error: { code: "unexpected update" } };
+          const id = crypto.randomUUID();
+          rows().push({
+            id,
+            updated_at: "2026-12-08T12:00:00+00:00",
+            published_at: null,
+            ...row,
+          });
+          return { data: [{ id }], error: null };
+        },
+      }),
+      delete: () => {
+        const filters: [string, unknown][] = [];
+        const query = {
+          eq: (key: string, value: unknown) => (filters.push([key, value]), query),
+          select: () => query,
+          maybeSingle: async () => {
+            const index = rows().findIndex((entry) => filters.every(([k, v]) => entry[k] === v));
+            return { data: index < 0 ? null : rows().splice(index, 1)[0], error: null };
+          },
+        };
+        return query;
       },
       update: (draft: object) => {
         const filters: [string, unknown][] = [];
@@ -128,6 +156,21 @@ describe("copy a shared sheet", () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it("allows a copy of another link and a new copy after deletion", async () => {
+    await copySharedSheet({ data: TOKEN });
+    expect((await copySharedSheet({ data: SECOND_TOKEN })).status).toBe("copied");
+    expect(rows()).toHaveLength(2);
+
+    await deleteSheet({ data: { id: rows()[0].id, updatedAt: VERSION } });
+    expect((await copySharedSheet({ data: TOKEN })).status).toBe("copied");
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("does not report a copy when the save hits any other conflict", async () => {
+    state.failure = { code: "23505" };
+    await expect(copySharedSheet({ data: TOKEN })).rejects.toThrow("Unable to copy");
+  });
+
   it("reports an expired or revoked link without creating a sheet", async () => {
     state.snapshot = null;
     render(<CopySharedSheet token={TOKEN} />);
@@ -185,15 +228,36 @@ describe("copy a shared sheet", () => {
   });
 
   it("keeps share links out of analytics URLs", () => {
-    const next = encodeURIComponent(`/s/${TOKEN}`);
-    expect(redactShareToken({ url: `https://x.test/login?next=${next}&error=a` }).url).toBe(
-      "https://x.test/login?next=%2Fs%2Fredacted&error=a",
-    );
-    expect(redactShareToken({ url: `https://x.test/login?next=/s/${TOKEN}` }).url).not.toContain(
-      TOKEN,
-    );
-    expect(redactShareToken({ url: "https://x.test/topics/graphs" }).url).toBe(
-      "https://x.test/topics/graphs",
-    );
+    const path = `/s/${TOKEN}`;
+    const encodeAll = (text: string) =>
+      Array.from(text, (char) => `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`).join("");
+    const urls = [
+      `https://x.test/login?next=${path}`,
+      `https://x.test/login?next=${encodeURIComponent(path)}&error=a`,
+      `https://x.test/login?next=%2Fs%2F%67raphs-${"ab".repeat(24)}`,
+      `https://x.test/login?next=${encodeAll(path)}`,
+      `https://x.test/login?next=${encodeAll(encodeAll(path))}`,
+      `https://x.test/login?next=${encodeURIComponent(`"${path}"`)}`,
+      `https://x.test/login?next=${encodeURIComponent(`/login?next=${path}`)}`,
+      `https://x.test/login?next=/profile&next=${path}`,
+      `https://x.test${path}`,
+      `https://x.test/%73/%67${path.slice(4)}`,
+    ];
+    for (const url of urls) {
+      let sent = redactShareToken({ url })!.url;
+      // Undo every layer of encoding, so a hidden token would show up.
+      for (let i = 0; i < 4; i++) sent = decodeURIComponent(sent);
+      expect(sent, url).toContain("redacted");
+      expect(sent, url).not.toContain("ab".repeat(24));
+    }
+  });
+
+  it("keeps ordinary analytics URLs and drops ones it cannot check", () => {
+    for (const url of [
+      "https://x.test/topics/graphs?q=a%20b",
+      "https://x.test/login?next=%2Fprofile&error=a",
+    ])
+      expect(redactShareToken({ url })?.url).toBe(url);
+    expect(redactShareToken({ url: "https://x.test/%zz" })).toBeNull();
   });
 });
