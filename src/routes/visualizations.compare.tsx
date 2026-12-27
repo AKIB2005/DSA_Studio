@@ -26,10 +26,8 @@ import {
 import type { SortingInput, SortingVisualizationDefinition } from "@/lib/visualizations/types";
 
 export const Route = createFileRoute("/visualizations/compare")({
-  validateSearch: (search): { compare?: string | null } => ({
-    compare:
-      typeof search.compare === "string" || search.compare === undefined ? search.compare : null,
-  }),
+  // Keep distinct malformed values as reset keys. readComparison validates the payload.
+  validateSearch: (search): { compare?: unknown } => ({ compare: search.compare }),
   head: () => ({
     meta: [
       { title: "Compare Sorting | DSA Studio" },

@@ -123,3 +123,28 @@ test("recovers from an invalid comparison and supports manual copying", async ({
   await page.getByRole("button", { name: "Share comparison" }).click();
   await expect(page.getByLabel("Copy this comparison link")).toHaveValue(/compare=v1/);
 });
+
+test("resets applied and draft edits between malformed links in the same tab", async ({ page }) => {
+  await page.goto("/visualizations/compare?compare=123");
+  const warning = page.getByText(/This comparison link is invalid/);
+  await expect(warning).toBeVisible();
+  const left = page.getByLabel("Left algorithm");
+  const right = page.getByLabel("Right algorithm");
+  const array = page.getByLabel("Shared array");
+  const defaults = await array.inputValue();
+  await left.selectOption("insertion-sort");
+  await right.selectOption("selection-sort");
+  await array.fill("3, -2, 3");
+  await page.getByRole("button", { name: "Apply to both" }).click();
+  await expect(page.getByText("Current array [3, -2, 3]")).toBeVisible();
+  await array.fill("7, 9");
+
+  // A document reload would discard the edits even if the router reused the component.
+  await page.evaluate(() => window.history.pushState(null, "", "?compare=true"));
+  await expect(page).toHaveURL(/\?compare=true$/);
+  await expect(left).toHaveValue("bubble-sort");
+  await expect(right).toHaveValue("merge-sort");
+  await expect(array).toHaveValue(defaults);
+  await expect(page.getByText(`Current array [${defaults}]`)).toBeVisible();
+  await expect(warning).toBeVisible();
+});
