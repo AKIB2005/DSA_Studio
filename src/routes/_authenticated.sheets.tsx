@@ -187,7 +187,11 @@ function SheetsPage() {
             onUpdate={update}
             onDelete={remove}
             onDirty={setDirty}
-            onBusy={setBusy}
+            onBusy={(next) => {
+              setBusy(next);
+              // Clear first so deleting two sheets with the same title still announces both.
+              if (next) setNotice("");
+            }}
           />
         </div>
       </div>

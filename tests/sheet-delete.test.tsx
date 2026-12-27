@@ -29,6 +29,7 @@ const db = vi.hoisted(() => ({
   failure: null as { message: string } | null,
   gate: null as Promise<void> | null,
   userId: "",
+  deletes: 0,
 }));
 
 // A small stand-in for the PostgREST builder that applies the filters it is given.
@@ -44,6 +45,7 @@ vi.mock("@tanstack/react-start", () => {
       const matches = (db.rows as Record<string, unknown>[]).filter((row) =>
         filters.every(([key, value]) => row[key] === value),
       );
+      if (deleting) db.deletes++;
       if (deleting) db.rows = db.rows.filter((row) => !matches.includes(row as never));
       return { data: matches, error: null };
     }
@@ -132,6 +134,7 @@ beforeEach(() => {
   db.failure = null;
   db.gate = null;
   db.userId = OWNER;
+  db.deletes = 0;
 });
 afterEach(cleanup);
 
@@ -190,7 +193,21 @@ describe("delete a sheet", () => {
     expect(screen.getByRole("alertdialog")).toBe(dialog);
     await act(async () => release());
     await screen.findByText("Deleted “Graph practice”.");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(db.deletes).toBe(1);
+  });
+
+  it("moves focus to the outcome again when two sheets share a title", async () => {
+    db.rows = [row(), row({ id: "10000000-0000-4000-8000-000000000102" })];
+    await openSheets();
+    for (const left of [1, 0]) {
+      const trigger = screen.getByRole("button", { name: "Delete sheet" });
+      trigger.focus();
+      fireEvent.click(within(askToDelete()).getByRole("button", { name: "Delete sheet" }));
+      await waitFor(() => expect(db.rows).toHaveLength(left));
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe("Deleted “Graph practice”."),
+      );
+    }
   });
 
   it("does not bring a deleted sheet back when returning to the page", async () => {
