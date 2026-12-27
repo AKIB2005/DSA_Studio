@@ -47,7 +47,7 @@ export function CopySharedSheet({ token }: { token: string }) {
       <p className="text-xs text-muted-foreground">
         Saves a private draft you can edit. You need to be signed in.
       </p>
-      <p role="status" className="text-sm empty:hidden">
+      <p role="status" className="text-sm">
         {result && (
           <>
             {describe(result)}{" "}

@@ -31,7 +31,13 @@ vi.mock("@tanstack/react-start/server", () => ({ setResponseHeader: vi.fn() }));
 vi.mock("@tanstack/react-start", () => {
   const rows = () => state.rows as Record<string, unknown>[];
   const supabase = {
-    rpc: async () => ({ data: state.snapshot, error: null }),
+    rpc: async (name: string, args: { p_token: string }) => ({
+      data:
+        name === "read_shared_sheet" && args.p_token === "graphs-" + "ab".repeat(24)
+          ? state.snapshot
+          : null,
+      error: null,
+    }),
     from: () => ({
       insert: async (row: Record<string, unknown>) => {
         if (state.failure) return { error: state.failure };
