@@ -110,7 +110,7 @@ test("export, validate, cancel, restore across tabs, and report unavailable stor
     data.cities[0] = { level: 2, departed: null };
     localStorage.setItem(key, JSON.stringify(data));
   });
-  await expect(page.locator(".farm-balance")).toContainText("175 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("175 coins");
 
   // Export backup JSON file.
   const downloadPromise = page.waitForEvent("download");
@@ -129,12 +129,12 @@ test("export, validate, cancel, restore across tabs, and report unavailable stor
     data.cities[0] = { level: 0, departed: null };
     localStorage.setItem(key, JSON.stringify(data));
   });
-  await expect(page.locator(".farm-balance")).toContainText("5 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("5 coins");
 
   // Open a second tab on the same browser context.
   const secondTab = await context.newPage();
   const secondPanel = await openEarth(secondTab);
-  await expect(secondTab.locator(".farm-balance")).toContainText("5 coins");
+  await expect(secondTab.locator(".farm-balance")).toHaveText("5 coins");
   await page.bringToFront();
   const resumePageBtn = page.getByRole("button", { name: "Resume", exact: true });
   if (await resumePageBtn.isVisible().catch(() => false)) {
@@ -149,7 +149,7 @@ test("export, validate, cancel, restore across tabs, and report unavailable stor
     buffer: Buffer.from(JSON.stringify({ format: "wrong", version: 1 })),
   });
   await expect(panel.getByRole("alert")).toContainText("isn't a valid Pocket Earth backup");
-  await expect(page.locator(".farm-balance")).toContainText("5 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("5 coins");
 
   // Valid file shows confirmation summary; Cancel leaves save intact.
   await input.setInputFiles({
@@ -158,11 +158,11 @@ test("export, validate, cancel, restore across tabs, and report unavailable stor
     buffer: Buffer.from(exportedJson),
   });
   const confirmDialog = page.getByRole("alertdialog");
-  await expect(confirmDialog).toContainText("175 coins");
-  await expect(confirmDialog).toContainText("5 coins");
+  await expect(confirmDialog).toContainText("Backup to restore · 175 coins");
+  await expect(confirmDialog).toContainText("Current save (replaced) · 5 coins");
   await confirmDialog.getByRole("button", { name: "Cancel" }).click();
   await expect(confirmDialog).toBeHidden();
-  await expect(page.locator(".farm-balance")).toContainText("5 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("5 coins");
 
   // Valid file -> Restore backup updates both Tab 1 and already-open Tab 2.
   await input.setInputFiles({
@@ -173,19 +173,19 @@ test("export, validate, cancel, restore across tabs, and report unavailable stor
   await expect(confirmDialog).toBeVisible();
   await confirmDialog.getByRole("button", { name: "Restore backup" }).click();
   await expect(panel.getByRole("status")).toContainText("Backup restored.");
-  await expect(page.locator(".farm-balance")).toContainText("175 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("175 coins");
   await secondTab.bringToFront();
   const resumeBtn = secondTab.getByRole("button", { name: "Resume", exact: true });
   if (await resumeBtn.isVisible().catch(() => false)) {
     await resumeBtn.click();
   }
-  await expect(secondTab.locator(".farm-balance")).toContainText("175 coins");
+  await expect(secondTab.locator(".farm-balance")).toHaveText("175 coins");
   await expect(secondPanel.getByText("Skyline")).toBeVisible();
 
   // Reload confirms persistence.
   await page.reload();
   await openEarth(page);
-  await expect(page.locator(".farm-balance")).toContainText("175 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("175 coins");
 
   // Storage unavailable during restore reports error and leaves save intact.
   await page.evaluate(() => {
@@ -207,7 +207,7 @@ test("export, validate, cancel, restore across tabs, and report unavailable stor
     });
   await page.getByRole("alertdialog").getByRole("button", { name: "Restore backup" }).click();
   await expect(page.locator(".farm-panel").getByRole("alert")).toContainText("Storage unavailable");
-  await expect(page.locator(".farm-balance")).toContainText("175 coins");
+  await expect(page.locator(".farm-balance")).toHaveText("175 coins");
   await page.evaluate(() => {
     if (window.__restoreSetItem) Storage.prototype.setItem = window.__restoreSetItem;
   });

@@ -49,6 +49,7 @@ import {
   type FarmView,
   type Garden,
   type SaveResult,
+  type SaveSnapshot,
 } from "./garden";
 import "./farm.css";
 
@@ -56,8 +57,11 @@ interface Props {
   info: FarmView;
   coins: number;
   action: (command: FarmAction) => void;
-  exportGarden?: () => Garden;
-  restoreGarden?: (garden: Garden) => Promise<SaveResult>;
+  exportGarden?: () => Promise<SaveSnapshot>;
+  restoreGarden?: (
+    garden: Garden,
+    options?: { expectedRaw?: string | null },
+  ) => Promise<SaveResult>;
   registerEscape?: (handler: ((repeat: boolean) => boolean) | null) => void;
 }
 
@@ -65,6 +69,9 @@ interface PendingRestore {
   backup: PocketEarthBackup;
   incoming: GardenSummary;
   current: GardenSummary;
+  expectedRaw: string | null;
+  seenVersion: number;
+  conflictNotice: string;
 }
 
 interface BackupNotice {
@@ -97,13 +104,16 @@ export function FarmPanel(props: Props) {
   const Zoom = info.zoomed ? Globe2 : MapPin;
   const Weather = info.rain ? CloudRain : info.night ? Moon : Sun;
   const Lighting = info.night ? Sun : Moon;
-  const [busy, setBusy] = useState<"read" | "restore" | null>(null);
+  const [busy, setBusy] = useState<"export" | "read" | "restore" | null>(null);
   const [notice, setNotice] = useState<BackupNotice | null>(null);
   const [pending, setPending] = useState<PendingRestore | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const restoreButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const suppressEscapeRepeatRef = useRef(false);
+  const currentSaveVersion = info.saveVersion ?? 0;
+  const saveVersionRef = useRef(currentSaveVersion);
+  saveVersionRef.current = currentSaveVersion;
 
   useEffect(() => {
     if (!registerEscape) return;
@@ -116,10 +126,43 @@ export function FarmPanel(props: Props) {
     return () => registerEscape(null);
   }, [pending, registerEscape]);
 
-  function handleExport() {
-    if (!exportGarden) return;
+  useEffect(() => {
+    if (!pending || !exportGarden || busy === "restore") return;
+    if (currentSaveVersion === pending.seenVersion) return;
+    let cancelled = false;
+    const versionAtRefresh = currentSaveVersion;
+    void exportGarden().then(
+      (snapshot) => {
+        if (cancelled) return;
+        const now = Date.now();
+        setPending((prev) => {
+          if (!prev || prev.seenVersion === versionAtRefresh) return prev;
+          const changed = snapshot.raw !== prev.expectedRaw;
+          return {
+            ...prev,
+            current: summarizeGarden(snapshot.garden, now),
+            expectedRaw: snapshot.raw,
+            seenVersion: versionAtRefresh,
+            conflictNotice: changed
+              ? "Your current save changed while this confirmation was open. Review the updated summary before restoring."
+              : prev.conflictNotice,
+          };
+        });
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pending, currentSaveVersion, exportGarden, busy]);
+
+  async function handleExport() {
+    if (!exportGarden || busy !== null) return;
+    setNotice(null);
+    setBusy("export");
     try {
-      const blob = createPocketEarthBackupBlob(exportGarden());
+      const snapshot = await exportGarden();
+      const blob = createPocketEarthBackupBlob(snapshot.garden);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -129,6 +172,8 @@ export function FarmPanel(props: Props) {
       setNotice({ kind: "status", text: "Backup downloaded." });
     } catch {
       setNotice({ kind: "error", text: "Couldn't export the Pocket Earth backup. Try again." });
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -138,11 +183,15 @@ export function FarmPanel(props: Props) {
     setBusy("read");
     try {
       const backup = await readPocketEarthBackup(file);
+      const snapshot = await exportGarden();
       const now = Date.now();
       setPending({
         backup,
         incoming: summarizeGarden(backup.garden, now),
-        current: summarizeGarden(exportGarden(), now),
+        current: summarizeGarden(snapshot.garden, now),
+        expectedRaw: snapshot.raw,
+        seenVersion: saveVersionRef.current,
+        conflictNotice: "",
       });
     } catch (error) {
       const reason =
@@ -163,9 +212,27 @@ export function FarmPanel(props: Props) {
   async function confirmRestore() {
     if (!pending || !restoreGarden || busy === "restore") return;
     setBusy("restore");
+    let keepOpen = false;
     try {
-      const result = await restoreGarden(pending.backup.garden);
-      if (!result.saved) {
+      const result = await restoreGarden(pending.backup.garden, {
+        expectedRaw: pending.expectedRaw,
+      });
+      if (result.conflict) {
+        keepOpen = true;
+        const now = Date.now();
+        setPending((prev) =>
+          prev
+            ? {
+                ...prev,
+                current: summarizeGarden(result.garden, now),
+                expectedRaw: result.raw,
+                seenVersion: saveVersionRef.current,
+                conflictNotice:
+                  "Your saved game changed before this restore finished. Review the updated current save below, then confirm again to replace it.",
+              }
+            : null,
+        );
+      } else if (!result.saved) {
         setNotice({
           kind: "error",
           text: "Storage unavailable · Couldn't save the restored backup. Your current save is unchanged.",
@@ -179,7 +246,7 @@ export function FarmPanel(props: Props) {
         text: "Couldn't restore the backup. Your current save is unchanged.",
       });
     } finally {
-      setPending(null);
+      if (!keepOpen) setPending(null);
       setBusy(null);
     }
   }
@@ -253,7 +320,7 @@ export function FarmPanel(props: Props) {
         {canBackup && (
           <div className="farm-backup">
             <div className="farm-backup-actions">
-              <button type="button" disabled={busy !== null} onClick={handleExport}>
+              <button type="button" disabled={busy !== null} onClick={() => void handleExport()}>
                 <Download size={14} aria-hidden="true" /> Export save
               </button>
               <button
@@ -291,7 +358,9 @@ export function FarmPanel(props: Props) {
         <p className="farm-note">
           {info.saved
             ? "Saved on this device"
-            : "Storage unavailable · Progress lasts until you leave"}
+            : info.storageError
+              ? "Storage unavailable · Progress lasts until you leave"
+              : "Save not found in storage · Progress lasts until you leave"}
           {" · "}
           <a href="/arcade/earth/credits.txt" target="_blank" rel="noreferrer">
             Map credits
@@ -348,7 +417,12 @@ export function FarmPanel(props: Props) {
                 </div>
               </div>
             )}
-            {!info.saved && (
+            {pending?.conflictNotice && (
+              <p role="alert" className="text-xs text-destructive">
+                {pending.conflictNotice}
+              </p>
+            )}
+            {info.storageError && (
               <p role="alert" className="text-xs text-destructive">
                 Browser storage is currently unavailable. Restoring will leave your current save
                 unchanged unless storage becomes available.

@@ -1,4 +1,4 @@
-import type { FarmAction, FarmView, Garden, SaveResult } from "./farm/garden";
+import type { FarmAction, FarmView, Garden, SaveResult, SaveSnapshot } from "./farm/garden";
 
 export const games = {
   farm: {
@@ -75,8 +75,11 @@ export interface Stats {
 
 export interface Player {
   action: (command: FarmAction) => void;
-  exportGarden?: () => Garden;
-  restoreGarden?: (garden: Garden) => Promise<SaveResult>;
+  exportGarden?: () => Promise<SaveSnapshot>;
+  restoreGarden?: (
+    garden: Garden,
+    options?: { expectedRaw?: string | null },
+  ) => Promise<SaveResult>;
   pause: (paused: boolean) => void;
   setCalm?: (value: boolean) => void;
   setVolume: (volume: number) => void;
