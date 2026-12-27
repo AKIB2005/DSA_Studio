@@ -82,6 +82,66 @@ export function manage(garden: Garden, index: number, command: CityAction, now: 
 
 export const saveKey = "dsa-studio:pocket-earth:v1";
 export const capacity = 12;
+
+export interface StorageLike {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
+export interface LockManagerLike {
+  request: <T>(name: string, callback: () => Promise<T> | T) => Promise<T>;
+}
+
+export interface SaveResult {
+  saved: boolean;
+  garden: Garden;
+}
+
+export interface PersistGardenOptions {
+  storage?: StorageLike | null;
+  locks?: LockManagerLike | null;
+  readFromStorage?: boolean;
+  applyWhenUnsaved?: boolean;
+}
+
+function getDefaultStorage(): StorageLike | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function getDefaultLocks(): LockManagerLike | null {
+  try {
+    if (typeof navigator === "undefined") return null;
+    const locks = navigator.locks;
+    return locks && typeof locks.request === "function" ? locks : null;
+  } catch {
+    return null;
+  }
+}
+
+export function cloneGarden(garden: Garden): Garden {
+  return {
+    epoch: garden.epoch,
+    coins: garden.coins,
+    plots: garden.plots.map((plot) => (plot ? { crop: plot.crop, planted: plot.planted } : null)),
+    cities: garden.cities.map((city) => ({ level: city.level, departed: city.departed })),
+  };
+}
+
+export async function withGardenLock<T>(
+  work: () => T | Promise<T>,
+  locks: LockManagerLike | null = getDefaultLocks(),
+): Promise<T> {
+  if (!locks) return work();
+  try {
+    return await locks.request(saveKey, () => work());
+  } catch {
+    return work();
+  }
+}
 export type FarmAction =
   | "previous"
   | "next"
@@ -129,12 +189,16 @@ export function newGarden(now: number): Garden {
   };
 }
 
-export function readGarden(): Garden | null {
+export function readGardenFrom(storage: StorageLike | null = getDefaultStorage()): Garden | null {
+  if (!storage) return null;
   try {
-    const raw = localStorage.getItem(saveKey);
+    const raw = storage.getItem(saveKey);
     if (!raw) return null;
     const data: Garden = JSON.parse(raw);
     if (
+      !data ||
+      typeof data !== "object" ||
+      Array.isArray(data) ||
       !Number.isSafeInteger(data.epoch) ||
       !Number.isSafeInteger(data.coins) ||
       data.coins < 0 ||
@@ -144,6 +208,8 @@ export function readGarden(): Garden | null {
         p === null
           ? sites[i].price > 0
           : p &&
+            typeof p === "object" &&
+            !Array.isArray(p) &&
             Number.isFinite(p.planted) &&
             (p.crop === null || (typeof p.crop === "string" && Object.hasOwn(crops, p.crop))),
       )
@@ -151,22 +217,70 @@ export function readGarden(): Garden | null {
       return null;
     // Upgrade original farm saves without changing the crop clock or wallet.
     const cities = Array.isArray(data.cities) ? data.cities : [];
-    data.cities = newCities().map((fallback, i) => {
+    const normalizedCities = newCities().map((fallback, i) => {
       const city = cities[i];
       if (
         !city ||
+        typeof city !== "object" ||
+        Array.isArray(city) ||
         !Number.isInteger(city.level) ||
         city.level < 0 ||
         city.level > projects.length ||
         (city.departed !== null && (!Number.isSafeInteger(city.departed) || city.departed < 0))
       )
         return fallback;
-      return city;
+      return { level: city.level, departed: city.departed };
     });
-    return data;
+    return {
+      epoch: data.epoch,
+      coins: data.coins,
+      plots: data.plots.map((p) => (p ? { crop: p.crop, planted: p.planted } : null)),
+      cities: normalizedCities,
+    };
   } catch {
     return null;
   }
+}
+
+export function readGarden(): Garden | null {
+  return readGardenFrom(getDefaultStorage());
+}
+
+export function writeGarden(
+  garden: Garden,
+  storage: StorageLike | null = getDefaultStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(saveKey, JSON.stringify(garden));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function persistGarden(
+  mutate: (current: Garden) => Garden,
+  fallback: Garden,
+  options: PersistGardenOptions = {},
+): Promise<SaveResult & { changed: boolean }> {
+  const storage = options.storage === undefined ? getDefaultStorage() : options.storage;
+  const locks = options.locks === undefined ? getDefaultLocks() : options.locks;
+  const readFromStorage = options.readFromStorage ?? true;
+  const applyWhenUnsaved = options.applyWhenUnsaved ?? true;
+
+  return withGardenLock(() => {
+    const current = (readFromStorage ? readGardenFrom(storage) : null) ?? fallback;
+    const next = mutate(current);
+    if (next === current) {
+      return { saved: readFromStorage && storage !== null, garden: current, changed: false };
+    }
+    const saved = writeGarden(next, storage);
+    if (!saved && !applyWhenUnsaved) {
+      return { saved: false, garden: current, changed: false };
+    }
+    return { saved, garden: next, changed: true };
+  }, locks);
 }
 
 // Count the first 18 seconds of every minute twice, including while the app is closed.

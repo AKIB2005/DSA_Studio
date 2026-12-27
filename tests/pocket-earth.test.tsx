@@ -1,7 +1,9 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   capacity,
   manage,
+  persistGarden,
   route,
   newGarden,
   readGarden,
@@ -9,9 +11,28 @@ import {
   tend,
   weather,
   yieldAt,
+  type FarmView,
+  type LockManagerLike,
+  type StorageLike,
 } from "@/components/arcade/farm/garden";
+import {
+  createPocketEarthBackup,
+  createPocketEarthBackupBlob,
+  parsePocketEarthBackup,
+  POCKET_EARTH_BACKUP_FILENAME,
+  POCKET_EARTH_BACKUP_FORMAT,
+  POCKET_EARTH_BACKUP_VERSION,
+  PocketEarthBackupLimitError,
+  readPocketEarthBackup,
+  summarizeGarden,
+} from "@/components/arcade/farm/backup";
+import { FarmPanel } from "@/components/arcade/farm/FarmPanel";
 
-afterEach(() => localStorage.removeItem(saveKey));
+afterEach(() => {
+  cleanup();
+  localStorage.removeItem(saveKey);
+  vi.restoreAllMocks();
+});
 
 it("applies rain bonuses over partial showers and complete offline cycles", () => {
   expect(weather(1000, 900)).toEqual({ growth: 0, rain: true, weatherSeconds: 18 });
@@ -108,4 +129,305 @@ it("preserves partial automated trips, caps offline earnings and prevents retroa
   const full = manage(complete, 3, "collect", 86400000);
   expect(full.cities[3].departed).toBeNull();
   expect(full.coins).toBe(48 + 12 * 48);
+});
+
+function makeFarmView(overrides: Partial<FarmView> = {}): FarmView {
+  return {
+    night: false,
+    tab: "city",
+    route: route({ level: 0, departed: null }, 0),
+    completed: 0,
+    earnings: [0, 0, 0, 0, 0, 0],
+    index: 0,
+    progress: 0,
+    crop: "wheat",
+    locked: false,
+    harvests: 0,
+    ready: 0,
+    rain: false,
+    weatherSeconds: 18,
+    secondsLeft: 45,
+    saved: true,
+    zoomed: false,
+    ...overrides,
+  };
+}
+
+function makeRichGarden() {
+  const base = { ...newGarden(1000), coins: 155 };
+  base.plots[3] = { crop: "pumpkins", planted: 50 };
+  base.cities[0] = { level: 2, departed: 5000 };
+  base.cities[1] = { level: 1, departed: null };
+  return base;
+}
+
+describe("Pocket Earth portable backup", () => {
+  it("round-trips a versioned JSON backup blob and preserves fields and cities", async () => {
+    const garden = makeRichGarden();
+    const blob = createPocketEarthBackupBlob(garden, 1_700_000_000_000);
+    expect(blob.type).toBe("application/json");
+    const parsed = await readPocketEarthBackup(blob);
+    expect(parsed.format).toBe(POCKET_EARTH_BACKUP_FORMAT);
+    expect(parsed.version).toBe(POCKET_EARTH_BACKUP_VERSION);
+    expect(parsed.exportedAt).toBe(new Date(1_700_000_000_000).toISOString());
+    expect(parsed.garden).toEqual(garden);
+  });
+
+  it("rejects malformed JSON, wrong format/version, missing cities, invalid plots, and oversized files", async () => {
+    const valid = createPocketEarthBackup(makeRichGarden(), 1000);
+    const badInputs = [
+      "{",
+      "[]",
+      "null",
+      JSON.stringify({ ...valid, format: "other-game" }),
+      JSON.stringify({ ...valid, version: 2 }),
+      JSON.stringify({ ...valid, exportedAt: "not-a-date" }),
+      JSON.stringify({ ...valid, exportedAt: 123 }),
+      JSON.stringify({ ...valid, garden: null }),
+      JSON.stringify({ ...valid, garden: { ...valid.garden, epoch: -1 } }),
+      JSON.stringify({ ...valid, garden: { ...valid.garden, coins: -10 } }),
+      JSON.stringify({ ...valid, garden: { ...valid.garden, coins: 1.5 } }),
+      JSON.stringify({ ...valid, garden: { ...valid.garden, plots: valid.garden.plots.slice(1) } }),
+      JSON.stringify({
+        ...valid,
+        garden: {
+          ...valid.garden,
+          plots: [null, ...valid.garden.plots.slice(1)],
+        },
+      }),
+      JSON.stringify({
+        ...valid,
+        garden: {
+          ...valid.garden,
+          plots: [{ crop: "turnips", planted: 0 }, ...valid.garden.plots.slice(1)],
+        },
+      }),
+      JSON.stringify({
+        ...valid,
+        garden: {
+          ...valid.garden,
+          plots: [{ crop: "wheat", planted: "bad" }, ...valid.garden.plots.slice(1)],
+        },
+      }),
+      JSON.stringify({ ...valid, garden: { ...valid.garden, cities: undefined } }),
+      JSON.stringify({
+        ...valid,
+        garden: { ...valid.garden, cities: valid.garden.cities.slice(1) },
+      }),
+      JSON.stringify({
+        ...valid,
+        garden: {
+          ...valid.garden,
+          cities: [{ level: 4, departed: null }, ...valid.garden.cities.slice(1)],
+        },
+      }),
+      JSON.stringify({
+        ...valid,
+        garden: {
+          ...valid.garden,
+          cities: [{ level: 1, departed: -5 }, ...valid.garden.cities.slice(1)],
+        },
+      }),
+    ];
+
+    for (const input of badInputs) {
+      expect(() => parsePocketEarthBackup(input)).toThrow(/valid Pocket Earth backup/);
+    }
+
+    const huge = new Blob(["x".repeat(1024 * 1024 + 1)], { type: "application/json" });
+    await expect(readPocketEarthBackup(huge)).rejects.toBeInstanceOf(PocketEarthBackupLimitError);
+  });
+
+  it("summarizes coins, fields, crops, ready harvests, upgrades, and sailing ferries", () => {
+    const garden = makeRichGarden();
+    const summary = summarizeGarden(garden, 1000 + 120_000);
+    expect(summary).toEqual({
+      coins: 155,
+      unlockedFields: 4,
+      totalFields: 6,
+      plantedCrops: 3,
+      readyFields: 2,
+      upgradesBuilt: 3,
+      totalUpgrades: 18,
+      sailingFerries: 1,
+    });
+  });
+
+  it("coordinates restore and gameplay writes with locks across two tabs", async () => {
+    let raw: string | null = JSON.stringify(newGarden(1000));
+    const storage: StorageLike = {
+      getItem: (key) => (key === saveKey ? raw : null),
+      setItem: (key, value) => {
+        if (key === saveKey) raw = value;
+      },
+    };
+    const queue: Array<() => void> = [];
+    const locks: LockManagerLike = {
+      request: (_name, fn) =>
+        new Promise((resolve, reject) => {
+          queue.push(() => {
+            Promise.resolve().then(fn).then(resolve, reject);
+          });
+        }),
+    };
+
+    const restored = makeRichGarden();
+    const staleLocal = newGarden(1000);
+
+    const restoreTask = persistGarden(() => restored, staleLocal, {
+      storage,
+      locks,
+      applyWhenUnsaved: false,
+    });
+    const tabBWrite = persistGarden(
+      (current) => ({ ...current, coins: current.coins + 25 }),
+      staleLocal,
+      {
+        storage,
+        locks,
+        applyWhenUnsaved: true,
+      },
+    );
+
+    while (queue.length > 0) {
+      queue.shift()!();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+
+    const [restoreResult, tabBResult] = await Promise.all([restoreTask, tabBWrite]);
+    expect(restoreResult.saved).toBe(true);
+    expect(restoreResult.garden.coins).toBe(155);
+    expect(tabBResult.saved).toBe(true);
+    expect(tabBResult.garden.coins).toBe(180);
+    expect(JSON.parse(raw!).coins).toBe(180);
+  });
+
+  it("leaves the current save intact and reports unavailable storage when persist fails on restore", async () => {
+    const existing = { ...newGarden(1000), coins: 42 };
+    const raw = JSON.stringify(existing);
+    const storage: StorageLike = {
+      getItem: (key) => (key === saveKey ? raw : null),
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    const result = await persistGarden(() => makeRichGarden(), existing, {
+      storage,
+      locks: null,
+      applyWhenUnsaved: false,
+    });
+    expect(result).toEqual({ saved: false, garden: existing, changed: false });
+    expect(JSON.parse(raw)).toEqual(existing);
+  });
+
+  it("falls back when Web Locks are unavailable or reject", async () => {
+    let raw: string | null = JSON.stringify(newGarden(1000));
+    const storage: StorageLike = {
+      getItem: (key) => (key === saveKey ? raw : null),
+      setItem: (key, value) => {
+        if (key === saveKey) raw = value;
+      },
+    };
+    const restored = makeRichGarden();
+    const res1 = await persistGarden(() => restored, newGarden(1000), {
+      storage,
+      locks: null,
+      applyWhenUnsaved: false,
+    });
+    expect(res1.saved).toBe(true);
+    expect(JSON.parse(raw!).coins).toBe(155);
+
+    const rejectingLocks: LockManagerLike = {
+      request: () => Promise.reject(new Error("SecurityError")),
+    };
+    const res2 = await persistGarden(
+      (current) => ({ ...current, coins: current.coins + 10 }),
+      restored,
+      { storage, locks: rejectingLocks, applyWhenUnsaved: false },
+    );
+    expect(res2.saved).toBe(true);
+    expect(JSON.parse(raw!).coins).toBe(165);
+  });
+
+  it("validates before confirming, supports cancel, confirms restore, and reports unavailable storage in FarmPanel", async () => {
+    const current = { ...newGarden(1000), coins: 12 };
+    const incoming = makeRichGarden();
+    const restoreGarden = vi.fn().mockResolvedValue({ saved: true, garden: incoming });
+    const exportGarden = vi.fn(() => current);
+
+    const createObjectURL = vi.fn(() => "blob:mock-pocket-earth");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectURL, configurable: true });
+    let downloadedName = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadedName = this.download;
+    });
+
+    render(
+      <FarmPanel
+        info={makeFarmView()}
+        coins={current.coins}
+        action={() => {}}
+        exportGarden={exportGarden}
+        restoreGarden={restoreGarden}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Export save/ }));
+    expect(exportGarden).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(downloadedName).toBe(POCKET_EARTH_BACKUP_FILENAME);
+    expect(screen.getByRole("status").textContent).toContain("Backup downloaded.");
+
+    const input = screen.getByLabelText("Pocket Earth backup file") as HTMLInputElement;
+
+    // Invalid file
+    const badFile = new File(["{not json"], "bad.json", { type: "application/json" });
+    fireEvent.change(input, { target: { files: [badFile] } });
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "This file isn't a valid Pocket Earth backup. Your current save is unchanged.",
+      );
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(restoreGarden).not.toHaveBeenCalled();
+
+    // Valid file -> Cancel
+    const goodJson = JSON.stringify(createPocketEarthBackup(incoming, 1_700_000_000_000));
+    const goodFile = new File([goodJson], "backup.json", { type: "application/json" });
+    fireEvent.change(input, { target: { files: [goodFile] } });
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Backup to restore · 155 coins");
+    expect(dialog.textContent).toContain("Current save (replaced) · 12 coins");
+    expect(dialog.textContent).toContain("4/6 fields");
+    expect(dialog.textContent).toContain("3/18 upgrades");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(restoreGarden).not.toHaveBeenCalled();
+
+    // Valid file -> Confirm restore
+    fireEvent.change(input, { target: { files: [goodFile] } });
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
+    await waitFor(() => {
+      expect(restoreGarden).toHaveBeenCalledWith(incoming);
+      expect(screen.getByRole("status").textContent).toContain("Backup restored.");
+    });
+
+    // Storage unavailable on restore
+    restoreGarden.mockResolvedValueOnce({ saved: false, garden: current });
+    fireEvent.change(input, { target: { files: [goodFile] } });
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Storage unavailable · Couldn't save the restored backup. Your current save is unchanged.",
+      );
+    });
+  });
 });

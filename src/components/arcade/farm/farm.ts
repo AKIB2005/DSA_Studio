@@ -3,17 +3,22 @@ import type { GameScene, World } from "../scene";
 import { makeEarth, rad } from "./earth";
 import { makeCity } from "./city";
 import {
+  cloneGarden,
   manage,
   newGarden,
+  persistGarden,
   readGarden,
   route,
   saveKey,
   sites,
   tend,
   weather,
+  writeGarden,
   yieldAt,
   type FarmAction,
   type FarmView,
+  type Garden,
+  type SaveResult,
 } from "./garden";
 
 export function farm(world: World): GameScene {
@@ -37,16 +42,52 @@ export function farm(world: World): GameScene {
   mist.frustumCulled = false;
   mist.renderOrder = 100;
   scene.add(mist);
-  let garden = readGarden() ?? newGarden(Date.now());
-  let saved = true;
-  function save() {
-    try {
-      localStorage.setItem(saveKey, JSON.stringify(garden));
-    } catch {
-      saved = false;
+  const initial = readGarden();
+  let garden = initial ?? newGarden(Date.now());
+  let saved = initial ? true : writeGarden(garden);
+  let disposed = false;
+  let pending = 0;
+  let queue: Promise<void> = Promise.resolve();
+
+  function persist(
+    mutate: (current: Garden) => Garden,
+    options: { applyWhenUnsaved: boolean },
+  ): Promise<SaveResult & { changed: boolean }> {
+    pending++;
+    const run = queue.then(async () => {
+      try {
+        const result = await persistGarden(mutate, garden, {
+          readFromStorage: saved,
+          applyWhenUnsaved: options.applyWhenUnsaved,
+        });
+        if (!disposed) {
+          garden = result.garden;
+          saved = result.saved;
+          report(Date.now());
+        }
+        return result;
+      } finally {
+        pending--;
+      }
+    });
+    queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  function onStorage(event: StorageEvent) {
+    if (event.key !== saveKey && event.key !== null) return;
+    if (pending > 0 || disposed) return;
+    const latest = readGarden();
+    if (latest) {
+      garden = latest;
+      saved = true;
+      report(Date.now());
     }
   }
-  save();
+  window.addEventListener("storage", onStorage);
 
   let index = 0,
     zoomed = false,
@@ -119,20 +160,25 @@ export function farm(world: World): GameScene {
       tab = command;
       focus();
     } else {
-      const current = saved ? (readGarden() ?? garden) : garden;
-      const next =
-        command === "dispatch" || command === "collect" || command === "build"
-          ? manage(current, index, command, now)
-          : tend(current, index, command, weather(current.epoch, now).growth);
-      garden = next;
-      if (next !== current) {
-        save();
+      const targetIndex = index;
+      void persist(
+        (current) => {
+          const actionTime = Date.now();
+          return command === "dispatch" || command === "collect" || command === "build"
+            ? manage(current, targetIndex, command, actionTime)
+            : tend(current, targetIndex, command, weather(current.epoch, actionTime).growth);
+        },
+        { applyWhenUnsaved: true },
+      ).then((result) => {
+        if (!result.changed || disposed) return;
         if (command === "dispatch" || command === "build") {
           zoomed = true;
           focus();
         }
         tone(440, 0.55, 880);
-      }
+        report(Date.now());
+      });
+      return;
     }
     report(now);
   }
@@ -140,8 +186,20 @@ export function farm(world: World): GameScene {
   return {
     camera,
     action,
+    exportGarden() {
+      const current = saved ? (readGarden() ?? garden) : garden;
+      garden = current;
+      return cloneGarden(current);
+    },
+    async restoreGarden(nextGarden) {
+      const result = await persist(() => cloneGarden(nextGarden), { applyWhenUnsaved: false });
+      if (result.changed && !disposed) tone(440, 0.55, 880);
+      return result;
+    },
     shadows: true,
     dispose() {
+      disposed = true;
+      window.removeEventListener("storage", onStorage);
       earth.dispose();
       city.dispose();
     },
@@ -152,14 +210,15 @@ export function farm(world: World): GameScene {
     tick(dt, time) {
       const now = Date.now();
       if ((refresh -= dt) <= 0) {
-        if (saved) garden = readGarden() ?? garden;
+        if (saved && pending === 0) garden = readGarden() ?? garden;
         refresh = 0.4;
         report(now);
       }
       const { growth, rain } = weather(garden.epoch, now);
       if (!zoomed && !dragging && !world.reduced && (idle += dt) > 12) toYaw += dt * 0.042;
       const speed = dragging ? 23 : 6;
-      const ease = (a: number, b: number) => (world.reduced ? b : T.MathUtils.damp(a, b, speed, dt));
+      const ease = (a: number, b: number) =>
+        world.reduced ? b : T.MathUtils.damp(a, b, speed, dt);
       yaw = ease(yaw, toYaw);
       pitch = ease(pitch, toPitch);
       azimuth = ease(azimuth, toAzimuth);
