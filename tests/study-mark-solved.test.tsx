@@ -1,8 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PLACEMENTS, getProblem } from "@/data/problems";
-import { ProgressAccessContext, type ProgressAccess, type ProgressMap } from "@/lib/progress-store";
+import {
+  defaultEntry,
+  ProgressAccessContext,
+  type ProgressAccess,
+  type ProgressMap,
+} from "@/lib/progress-store";
 import { loadStudySession, storeStudySession } from "@/lib/study-session";
 import { Route } from "@/routes/study";
 
@@ -39,10 +44,15 @@ const secondProblem = getProblem(secondPlacement.problemId)!;
 
 function createMockRepository(
   patchImpl: (id: string, changes: Record<string, unknown>) => boolean,
+  initialProgress: ProgressMap = {},
 ) {
-  let progress: ProgressMap = {};
+  let progress: ProgressMap = initialProgress;
   const listeners = new Set<() => void>();
   let snapshot = { progress };
+
+  function notify() {
+    for (const listener of listeners) listener();
+  }
 
   const repository = {
     getSnapshot: () => snapshot,
@@ -50,31 +60,31 @@ function createMockRepository(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    applyRemote: (next: ProgressMap) => {
+      progress = next;
+      snapshot = { progress };
+      notify();
+    },
     patch: vi.fn((id: string, changes: Record<string, unknown>) => {
       const accepted = patchImpl(id, changes);
       if (!accepted) return false;
       progress = {
         ...progress,
         [id]: {
-          completed: false,
-          needsRevision: false,
-          bookmarked: false,
-          notes: "",
-          whiteboard: "",
-          completedAt: null,
-          lastRevisedAt: null,
+          ...defaultEntry(),
           ...progress[id],
           ...changes,
         },
       };
       snapshot = { progress };
-      for (const listener of listeners) listener();
+      notify();
       return true;
     }),
   };
 
   return repository as unknown as NonNullable<ProgressAccess["repository"]> & {
     patch: ReturnType<typeof vi.fn>;
+    applyRemote: (next: ProgressMap) => void;
   };
 }
 
@@ -160,5 +170,56 @@ describe("Study Mark solved error handling", () => {
     expect(screen.getByRole("heading", { level: 2, name: secondProblem.title })).toBeTruthy();
     expect(screen.getByText("1 of 2 finished")).toBeTruthy();
     expect(loadStudySession(OWNER)?.items.map((item) => item.status)).toEqual(["done", "queued"]);
+  });
+
+  it("clears a rejected review error when a cross-tab update removes the due revision", () => {
+    storeStudySession(OWNER, {
+      version: 1,
+      mode: "mixed",
+      items: [
+        {
+          problemId: firstPlacement.problemId,
+          topicSlug: firstPlacement.topicSlug,
+          kind: "revision",
+          status: "queued",
+        },
+        {
+          problemId: secondPlacement.problemId,
+          topicSlug: secondPlacement.topicSlug,
+          kind: "new",
+          status: "queued",
+        },
+      ],
+    });
+    const repository = createMockRepository(() => false, {
+      [firstPlacement.problemId]: { ...defaultEntry(), needsRevision: true },
+    });
+
+    renderStudy(repository);
+
+    expect(screen.getByRole("heading", { level: 2, name: firstProblem.title })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Good/i }));
+
+    expect(repository.patch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert").textContent).toContain("Could not save your review");
+    expect(screen.getByRole("heading", { level: 2, name: firstProblem.title })).toBeTruthy();
+
+    act(() => {
+      repository.applyRemote({
+        [firstPlacement.problemId]: { ...defaultEntry(), needsRevision: false },
+      });
+    });
+
+    expect(screen.getByRole("heading", { level: 2, name: secondProblem.title })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    act(() => {
+      repository.applyRemote({
+        [firstPlacement.problemId]: { ...defaultEntry(), needsRevision: true },
+      });
+    });
+
+    expect(screen.getByRole("heading", { level: 2, name: firstProblem.title })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
