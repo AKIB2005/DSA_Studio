@@ -116,6 +116,26 @@ export const revokeSheet = createServerFn({ method: "POST" })
     return stamp;
   });
 
+export const deleteSheet = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(sheetVersionSchema)
+  .handler(async ({ context, data }): Promise<void> => {
+    // Share links are removed with the sheet by their cascading foreign key.
+    const { data: row, error } = await context.supabase
+      .from("sheets")
+      .delete()
+      .eq("owner_id", context.user.id)
+      .eq("id", data.id)
+      .eq("updated_at", data.updatedAt)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error("Unable to delete the sheet. Try again.");
+    if (!row)
+      throw new Error(
+        "This sheet changed or was already deleted. Reload to see your saved sheets.",
+      );
+  });
+
 export const getSharedSheet = createServerFn({ method: "POST" })
   .validator(shareTokenSchema)
   .handler(async ({ data: token }): Promise<SheetContent | null> => {
