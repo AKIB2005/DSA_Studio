@@ -42,6 +42,13 @@ function hex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => digits[byte >> 4] + digits[byte & 15]).join("");
 }
 
+async function readSnapshot(client: SupabaseClient, token: string): Promise<SheetContent | null> {
+  const { data, error } = await client.rpc("read_shared_sheet", { p_token: token });
+  if (error) throw new Error("Unable to load the shared sheet.");
+  const snapshot = sheetContentSchema.safeParse(data);
+  return snapshot.success ? snapshot.data : null;
+}
+
 export const listSheets = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<SavedSheet[]> => {
@@ -117,13 +124,6 @@ export const revokeSheet = createServerFn({ method: "POST" })
     if (error) throw new Error("Unable to revoke the link. Reload the sheet and try again.");
     return stamp;
   });
-
-async function readSnapshot(client: SupabaseClient, token: string): Promise<SheetContent | null> {
-  const { data, error } = await client.rpc("read_shared_sheet", { p_token: token });
-  if (error) throw new Error("Unable to load the shared sheet.");
-  const snapshot = sheetContentSchema.safeParse(data);
-  return snapshot.success ? snapshot.data : null;
-}
 
 export const getSharedSheet = createServerFn({ method: "POST" })
   .validator(shareTokenSchema)
