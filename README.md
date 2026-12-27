@@ -117,3 +117,11 @@ Discuss ideas in the [Discord community](https://discord.gg/7MhyE48Au). Thanks t
 DSA Studio is licensed under the [GNU Affero General Public License v3.0 only](LICENSE). Earlier releases distributed under the [MIT license](LICENSE-MIT) retain those permissions. Third-party assets retain their applicable licenses.
 
 If you run a modified version over a network, Section 13 requires offering users the corresponding source. Set `VITE_SOURCE_URL` to the public location of that source.
+
+## 👥 Contributors
+
+A huge thank you to everyone contributing to DSA Studio! ❤️
+
+[![DSA Studio contributors](https://contrib.rocks/image?repo=KanishJebaMathewM/DSA_Studio&max=500)](https://github.com/KanishJebaMathewM/DSA_Studio/graphs/contributors)
+
+---
