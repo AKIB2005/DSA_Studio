@@ -1,14 +1,14 @@
-/**
- * Share links are secrets, so keep them out of URLs sent to analytics, such as `/login?next=`.
- * A return destination is kept only when it is a plain path, so no encoding can hide a token.
- */
+/** A share path, a bare token, or leftover encoding that could hide either one. */
+const maybeShareLink = /\/s\/|[a-f0-9]{48}|[%\\]/i;
+
+/** Share links are secrets, so keep them out of URLs sent to analytics, such as `/login?next=`. */
 export function redactShareToken<T extends { url: string }>(event: T): T | null {
   try {
     const url = new URL(event.url);
-    if (/\/s\//i.test(decodeURIComponent(url.pathname))) url.pathname = "/s/redacted";
-    const plainPath = /^(?!.*\/s\/)\/[\w/-]*$/i;
-    if (url.searchParams.getAll("next").some((next) => !plainPath.test(next)))
-      url.searchParams.set("next", "/redacted");
+    if (maybeShareLink.test(decodeURIComponent(url.pathname))) url.pathname = "/redacted";
+    for (const [name, value] of [...url.searchParams])
+      if (maybeShareLink.test(name) || maybeShareLink.test(value)) url.searchParams.delete(name);
+    if (maybeShareLink.test(decodeURIComponent(url.hash))) url.hash = "";
     return { ...event, url: url.href };
   } catch {
     // A URL that cannot be parsed cannot be checked, so drop the event.

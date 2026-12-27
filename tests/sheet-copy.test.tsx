@@ -240,6 +240,12 @@ describe("copy a shared sheet", () => {
       `https://x.test/login?next=${encodeURIComponent(`"${path}"`)}`,
       `https://x.test/login?next=${encodeURIComponent(`/login?next=${path}`)}`,
       `https://x.test/login?next=/profile&next=${path}`,
+      `https://x.test/login?error=${path}`,
+      `https://x.test/login?error=${encodeAll(encodeAll(path))}`,
+      `https://x.test/login?error=${TOKEN}`,
+      `https://x.test/login?${encodeURIComponent(path)}=1`,
+      `https://x.test/login#${path}`,
+      `https://x.test/login#${encodeAll(path)}`,
       `https://x.test${path}`,
       `https://x.test/%73/%67${path.slice(4)}`,
     ];
@@ -247,7 +253,6 @@ describe("copy a shared sheet", () => {
       let sent = redactShareToken({ url })!.url;
       // Undo every layer of encoding, so a hidden token would show up.
       for (let i = 0; i < 4; i++) sent = decodeURIComponent(sent);
-      expect(sent, url).toContain("redacted");
       expect(sent, url).not.toContain("ab".repeat(24));
     }
   });
@@ -256,8 +261,12 @@ describe("copy a shared sheet", () => {
     for (const url of [
       "https://x.test/topics/graphs?q=a%20b",
       "https://x.test/login?next=%2Fprofile&error=a",
+      "https://x.test/topics/graphs?utm_source=news/letter#notes",
     ])
       expect(redactShareToken({ url })?.url).toBe(url);
+    expect(redactShareToken({ url: `https://x.test/login?error=a&next=/s/${TOKEN}` })?.url).toBe(
+      "https://x.test/login?error=a",
+    );
     expect(redactShareToken({ url: "https://x.test/%zz" })).toBeNull();
   });
 });
