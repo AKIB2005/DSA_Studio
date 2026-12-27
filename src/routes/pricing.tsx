@@ -138,6 +138,7 @@ function ProAccount({ userId }: { userId: string }) {
           ? stopProRenewal({ data })
           : createProCheckout({ data: { ...data, plan: action } })),
       );
+      setStale(false);
       setConfirmCancel(false);
     } catch {
       await refresh(false);

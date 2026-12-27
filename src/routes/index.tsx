@@ -60,7 +60,8 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const progress = useProgress();
-  const { ready } = useProgressAccess();
+  const { ready, failed, repository } = useProgressAccess();
+  const progressFailed = !ready && Boolean(failed || repository?.getSnapshot().status === "error");
   const today = useReviewDay();
   const { query, setQuery } = useGlobalSearch();
   const [showAllProblems, setShowAllProblems] = useState(false);
@@ -412,6 +413,13 @@ function Dashboard() {
                 </div>
               </div>
             </>
+          ) : progressFailed ? (
+            <section
+              role="alert"
+              className="rounded-xl border border-border/70 bg-surface px-4 py-6 text-sm text-destructive shadow-xs backdrop-blur-md sm:px-5"
+            >
+              Your progress is temporarily unavailable. Please retry progress synchronization.
+            </section>
           ) : (
             <section
               role="status"

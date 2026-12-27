@@ -72,12 +72,14 @@ let activeCloud: BrowserProgressRepository | null = null;
 export interface ProgressAccess {
   owner: string;
   ready: boolean;
+  failed?: boolean;
   repository: BrowserProgressRepository | null;
 }
 
 const GUEST_ACCESS: ProgressAccess = {
   owner: "guest",
   ready: true,
+  failed: false,
   repository: null,
 };
 

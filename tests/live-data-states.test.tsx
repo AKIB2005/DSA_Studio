@@ -15,12 +15,14 @@ import { Route as TopicRoute } from "@/routes/topics.$slug";
 const mocks = vi.hoisted(() => ({
   getCommunityLeaderboard: vi.fn(),
   getProBilling: vi.fn(),
+  createProCheckout: vi.fn(),
   auth: {
     user: { id: "00000000-0000-4000-8000-000000000101" } as { id: string } | null,
     status: "authenticated" as "authenticated" | "unauthenticated" | "loading",
   },
   online: true,
   topic: null as unknown,
+  practiceSearch: {} as Record<string, unknown>,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -34,6 +36,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       options,
       useSearch: () => {
         if (path === "/leaderboard") return { filter: "all", page: 1 };
+        if (path === "/practice") return mocks.practiceSearch;
         return {};
       },
       useNavigate: () => vi.fn(),
@@ -54,8 +57,8 @@ vi.mock("@/components/WeeklyPracticeGoal", () => ({
   WeeklyPracticeGoal: () => null,
 }));
 
-vi.mock("@/components/LevelAccordion", () => ({
-  LevelAccordion: ({ level }: { level: { title: string } }) => <div>{level.title}</div>,
+vi.mock("@/components/ProblemTable", () => ({
+  ProblemTable: () => null,
 }));
 
 vi.mock("@/components/visualizations/TopicVisualizations", () => ({
@@ -75,15 +78,15 @@ vi.mock("@/lib/community.functions", () => ({
 }));
 
 vi.mock("@/lib/pro-billing.functions", () => ({
-  createProCheckout: vi.fn(),
+  createProCheckout: (...args: unknown[]) => mocks.createProCheckout(...args),
   getProBilling: (...args: unknown[]) => mocks.getProBilling(...args),
   getProOffer: vi.fn(async () => ({ mode: "test" })),
   getProWeeklyReport: vi.fn(),
   stopProRenewal: vi.fn(),
 }));
 
-function createMockRepository(progress: ProgressMap = {}) {
-  const snapshot = { progress };
+function createMockRepository(progress: ProgressMap = {}, status: "idle" | "error" = "idle") {
+  const snapshot = { progress, status };
   return {
     getSnapshot: () => snapshot,
     subscribe: () => () => {},
@@ -103,10 +106,12 @@ function renderWithQuery(ui: ReactNode) {
 beforeEach(() => {
   mocks.getCommunityLeaderboard.mockReset();
   mocks.getProBilling.mockReset();
+  mocks.createProCheckout.mockReset();
   mocks.auth.user = { id: "00000000-0000-4000-8000-000000000101" };
   mocks.auth.status = "authenticated";
   mocks.online = true;
   mocks.topic = TOPICS[0];
+  mocks.practiceSearch = {};
 });
 
 afterEach(() => {
@@ -139,11 +144,40 @@ describe("live-data fallback states", () => {
     expect(screen.getByText(/Nothing yet/)).toBeTruthy();
   });
 
-  it("hides 0% progress on Topic Tracks and Topic Detail while progress is not ready", () => {
+  it("shows an unavailable alert on Dashboard when initial progress sync fails", () => {
+    const DashboardPage = DashboardRoute.options.component!;
+    const repository = createMockRepository({}, "error");
+
+    render(
+      <ProgressAccessContext.Provider
+        value={{ owner: "account:test", ready: false, failed: true, repository }}
+      >
+        <DashboardPage />
+      </ProgressAccessContext.Provider>,
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain("progress is temporarily unavailable");
+    expect(screen.queryByText(/Waiting for your progress to load/)).toBeNull();
+    expect(screen.queryByText(/\/ \d+ problems/)).toBeNull();
+  });
+
+  it("hides 0% progress on Topic Tracks, Topic Detail, and LevelAccordion while progress is not ready", () => {
     const PracticePage = PracticeRoute.options.component!;
     const TopicPage = TopicRoute.options.component!;
     const repository = createMockRepository({});
 
+    mocks.practiceSearch = { status: "solved" };
+    render(
+      <ProgressAccessContext.Provider value={{ owner: "account:test", ready: false, repository }}>
+        <PracticePage />
+      </ProgressAccessContext.Provider>,
+    );
+    expect(screen.getByRole("status").textContent).toContain("Waiting for your progress to load");
+    expect(screen.queryByText(/Showing 0 of/)).toBeNull();
+
+    cleanup();
+
+    mocks.practiceSearch = {};
     render(
       <ProgressAccessContext.Provider value={{ owner: "account:test", ready: false, repository }}>
         <PracticePage />
@@ -160,7 +194,9 @@ describe("live-data fallback states", () => {
       </ProgressAccessContext.Provider>,
     );
     expect(screen.getByRole("status").textContent).toContain("Loading progress");
+    expect(screen.getAllByText(/Loading progress…/).length).toBeGreaterThan(1);
     expect(screen.queryByText(/0%/)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("reports billing as unavailable instead of free when billing mode is unconfigured or fails", async () => {
@@ -212,6 +248,17 @@ describe("live-data fallback states", () => {
       expect(screen.getByRole("alert").textContent).toContain("couldn’t load your billing status"),
     );
     expect(screen.getByText(/Showing your last loaded billing status/)).toBeTruthy();
+
+    mocks.createProCheckout.mockResolvedValueOnce({
+      ...freeSummary,
+      status: "created",
+      checkoutUrl: "https://rzp.io/rzp/test",
+      amountPaise: 4900,
+      canStart: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Choose Pro Monthly/ }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Waiting for payment"));
+    expect(screen.queryByText(/Showing your last loaded billing status/)).toBeNull();
   });
 
   it("distinguishes unavailable profile activity from zero activity", () => {

@@ -96,7 +96,7 @@ function PracticePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(q || filtersActive) && (
+          {(q || filtersActive) && !waiting && (
             <p role="status" className="text-fluid-xs text-muted-foreground">
               Showing {filteredTopics.length} of {TOPICS.length} topics
             </p>
