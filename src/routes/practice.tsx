@@ -12,7 +12,7 @@ import {
 } from "@/lib/problem-filters";
 import { Button } from "@/components/ui/button";
 import { PROBLEM_MAP, TOPICS } from "@/data/problems";
-import { useProgress } from "@/lib/progress-store";
+import { useProgress, useProgressAccess } from "@/lib/progress-store";
 import { useGlobalSearch } from "@/lib/search-context";
 import { PracticeSkeleton } from "@/components/LoadingSkeletons";
 
@@ -44,12 +44,14 @@ export const Route = createFileRoute("/practice")({
 
 function PracticePage() {
   const progress = useProgress();
+  const { ready } = useProgressAccess();
   const { query, setQuery } = useGlobalSearch();
   const q = query.trim().toLowerCase();
   // TanStack merges the validated values back into the raw URL search.
   const filters = Route.useSearch({ select: validateProblemFilters, structuralSharing: true });
   const navigate = Route.useNavigate();
   const filtersActive = Boolean(filters.difficulty || filters.platform || filters.status);
+  const waiting = Boolean(filters.status && !ready);
   const updateFilters = (update: ProblemFilterValues) =>
     void navigate({ search: (previous) => ({ ...validateProblemFilters(previous), ...update }) });
   const clearFilters = () => {
@@ -115,7 +117,14 @@ function PracticePage() {
           </Button>
         )}
       </div>
-      {filteredTopics.length === 0 ? (
+      {waiting ? (
+        <p
+          role="status"
+          className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-muted-foreground"
+        >
+          Waiting for your progress to load…
+        </p>
+      ) : filteredTopics.length === 0 ? (
         <EmptyState
           title={filtersActive ? "No topics match your filters" : "No topics match your search"}
           description={
@@ -152,13 +161,22 @@ function PracticePage() {
                   <ArrowRight className="mt-1 h-[var(--icon-sm)] w-[var(--icon-sm)] shrink-0 text-muted-foreground transition-all duration-200 ease-out group-hover:text-primary group-hover:translate-x-1" />
                 </div>
                 <div className="mt-4">
-                  <div className="mb-1.5 flex items-center justify-between text-fluid-xs text-muted-foreground">
-                    <span>
-                      {ts} / {tt} solved
-                    </span>
-                    <span>{tp}%</span>
-                  </div>
-                  <ProgressBar value={tp} />
+                  {ready ? (
+                    <>
+                      <div className="mb-1.5 flex items-center justify-between text-fluid-xs text-muted-foreground">
+                        <span>
+                          {ts} / {tt} solved
+                        </span>
+                        <span>{tp}%</span>
+                      </div>
+                      <ProgressBar value={tp} />
+                    </>
+                  ) : (
+                    <div className="flex items-center justify-between text-fluid-xs text-muted-foreground">
+                      <span>{tt} problems</span>
+                      <span>Loading progress…</span>
+                    </div>
+                  )}
                 </div>
               </Link>
             );
