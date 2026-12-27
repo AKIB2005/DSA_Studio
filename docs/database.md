@@ -299,6 +299,8 @@ Apply `supabase/migrations/20261208120000_add_sheet_publication.sql` to the Supa
 
 Publishing replaces the previous link and copies the saved title, description, and ordered catalog problem IDs into a separate snapshot. People who receive the full URL can open that snapshot without signing in. Guests cannot query a list of sheets or links. The database stores only a hash of the URL token. Copy the URL when it is issued. Publishing another URL disables the previous one.
 
+Signed-in viewers can copy a snapshot into a private draft of their own. The copy keeps the title, description, and problem order, leaves out problems that are no longer in the catalog, and does not change when the source sheet is edited, republished, or revoked. Its ID is derived from the viewer and the URL token, so copying the same link twice does not create a duplicate.
+
 ### Public profiles, profile cards and Google sign-up
 
 Apply the migrations in order, including `supabase/migrations/20261212180000_profile_page_and_follows.sql`, before deploying public profiles. The app uses the existing Supabase publishable key. The card and follow tables require row-level security.

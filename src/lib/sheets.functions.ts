@@ -1,15 +1,17 @@
 ﻿import { createServerFn } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isAuthConfigured, supabaseKey, supabaseUrl } from "@/lib/auth/config";
 import { authMiddleware } from "@/lib/auth/auth.middleware";
 import {
+  availableProblemIds,
   publishSheetSchema,
   saveSheetSchema,
   shareTokenSchema,
   sheetAlias,
   sheetContentSchema,
   sheetVersionSchema,
+  type CopySheetResult,
   type SavedSheet,
   type SheetContent,
 } from "@/lib/sheets";
@@ -116,6 +118,13 @@ export const revokeSheet = createServerFn({ method: "POST" })
     return stamp;
   });
 
+async function readSnapshot(client: SupabaseClient, token: string): Promise<SheetContent | null> {
+  const { data, error } = await client.rpc("read_shared_sheet", { p_token: token });
+  if (error) throw new Error("Unable to load the shared sheet.");
+  const snapshot = sheetContentSchema.safeParse(data);
+  return snapshot.success ? snapshot.data : null;
+}
+
 export const getSharedSheet = createServerFn({ method: "POST" })
   .validator(shareTokenSchema)
   .handler(async ({ data: token }): Promise<SheetContent | null> => {
@@ -124,8 +133,37 @@ export const getSharedSheet = createServerFn({ method: "POST" })
     const anonymous = createClient(supabaseUrl, supabaseKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
-    const { data, error } = await anonymous.rpc("read_shared_sheet", { p_token: token });
-    if (error) throw new Error("Unable to load the shared sheet.");
-    const snapshot = sheetContentSchema.safeParse(data);
-    return snapshot.success ? snapshot.data : null;
+    return readSnapshot(anonymous, token);
+  });
+
+/** One stable UUID per viewer and link, so repeated requests cannot create a second copy. */
+async function copyId(userId: string, token: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${userId}:${token}`),
+  );
+  const id = hex(new Uint8Array(digest));
+  return `${id.slice(0, 8)}-${id.slice(8, 12)}-8${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20, 32)}`;
+}
+
+export const copySharedSheet = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(shareTokenSchema)
+  .handler(async ({ context, data: token }): Promise<CopySheetResult> => {
+    const snapshot = await readSnapshot(context.supabase, token);
+    if (!snapshot) return { status: "unavailable" };
+    const problemIds = availableProblemIds(snapshot.problemIds);
+    const { error } = await context.supabase.from("sheets").insert({
+      id: await copyId(context.user.id, token),
+      owner_id: context.user.id,
+      title: snapshot.title,
+      description: snapshot.description,
+      draft_content: { problemIds },
+    });
+    if (error?.code === "23505") return { status: "exists" };
+    if (error) throw new Error("Unable to copy this sheet. Try again.");
+    return {
+      status: "copied",
+      omitted: new Set(snapshot.problemIds).size - problemIds.length,
+    };
   });
