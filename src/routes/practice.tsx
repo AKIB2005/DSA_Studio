@@ -44,7 +44,8 @@ export const Route = createFileRoute("/practice")({
 
 function PracticePage() {
   const progress = useProgress();
-  const { ready } = useProgressAccess();
+  const { ready, failed, repository } = useProgressAccess();
+  const progressFailed = !ready && Boolean(failed || repository?.getSnapshot().status === "error");
   const { query, setQuery } = useGlobalSearch();
   const q = query.trim().toLowerCase();
   // TanStack merges the validated values back into the raw URL search.
@@ -118,12 +119,21 @@ function PracticePage() {
         )}
       </div>
       {waiting ? (
-        <p
-          role="status"
-          className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-muted-foreground"
-        >
-          Waiting for your progress to load…
-        </p>
+        progressFailed ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-destructive"
+          >
+            Your progress is temporarily unavailable. Please retry progress synchronization.
+          </p>
+        ) : (
+          <p
+            role="status"
+            className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-muted-foreground"
+          >
+            Waiting for your progress to load…
+          </p>
+        )
       ) : filteredTopics.length === 0 ? (
         <EmptyState
           title={filtersActive ? "No topics match your filters" : "No topics match your search"}
@@ -174,7 +184,7 @@ function PracticePage() {
                   ) : (
                     <div className="flex items-center justify-between text-fluid-xs text-muted-foreground">
                       <span>{tt} problems</span>
-                      <span>Loading progress…</span>
+                      <span>{progressFailed ? "Progress unavailable" : "Loading progress…"}</span>
                     </div>
                   )}
                 </div>

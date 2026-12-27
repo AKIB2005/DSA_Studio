@@ -54,7 +54,8 @@ export const Route = createFileRoute("/topics/$slug")({
 function TopicPage() {
   const { topic } = Route.useLoaderData() as { topic: import("@/data/problems").Topic };
   const progress = useProgress();
-  const { ready } = useProgressAccess();
+  const { ready, failed, repository } = useProgressAccess();
+  const progressFailed = !ready && Boolean(failed || repository?.getSnapshot().status === "error");
   const { query, setQuery } = useGlobalSearch();
 
   const [filters, setFilters] = useState<ProblemFilterValues>({});
@@ -164,6 +165,13 @@ function TopicPage() {
                   <span className="text-primary font-semibold">{pct}%</span>
                 </div>
               </div>
+            ) : progressFailed ? (
+              <p
+                role="alert"
+                className="mt-[clamp(0.5rem,1.4vh,1rem)] text-fluid-xs font-medium text-destructive"
+              >
+                Progress temporarily unavailable.
+              </p>
             ) : (
               <p
                 role="status"
@@ -197,12 +205,21 @@ function TopicPage() {
       </div>
 
       {waiting ? (
-        <p
-          role="status"
-          className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-muted-foreground"
-        >
-          Waiting for your progress to load…
-        </p>
+        progressFailed ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-destructive"
+          >
+            Your progress is temporarily unavailable. Please retry progress synchronization.
+          </p>
+        ) : (
+          <p
+            role="status"
+            className="rounded-xl border border-border/70 bg-surface p-4 text-sm text-muted-foreground"
+          >
+            Waiting for your progress to load…
+          </p>
+        )
       ) : filteredLevels.length === 0 ? (
         <EmptyState
           title="No problems match your filters."

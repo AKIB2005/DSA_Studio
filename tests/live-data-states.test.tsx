@@ -199,6 +199,49 @@ describe("live-data fallback states", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
+  it("shows unavailable progress states on Topic Tracks and Topic Detail when initial sync fails", () => {
+    const PracticePage = PracticeRoute.options.component!;
+    const TopicPage = TopicRoute.options.component!;
+    const repository = createMockRepository({}, "error");
+
+    mocks.practiceSearch = { status: "solved" };
+    render(
+      <ProgressAccessContext.Provider
+        value={{ owner: "account:test", ready: false, failed: true, repository }}
+      >
+        <PracticePage />
+      </ProgressAccessContext.Provider>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("progress is temporarily unavailable");
+    expect(screen.queryByText(/Waiting for your progress to load/)).toBeNull();
+
+    cleanup();
+
+    mocks.practiceSearch = {};
+    render(
+      <ProgressAccessContext.Provider
+        value={{ owner: "account:test", ready: false, failed: true, repository }}
+      >
+        <PracticePage />
+      </ProgressAccessContext.Provider>,
+    );
+    expect(screen.getAllByText("Progress unavailable").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Loading progress…")).toBeNull();
+
+    cleanup();
+
+    render(
+      <ProgressAccessContext.Provider
+        value={{ owner: "account:test", ready: false, failed: true, repository }}
+      >
+        <TopicPage />
+      </ProgressAccessContext.Provider>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Progress temporarily unavailable.");
+    expect(screen.getAllByText(/Progress unavailable/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Loading progress…/)).toBeNull();
+  });
+
   it("reports billing as unavailable instead of free when billing mode is unconfigured or fails", async () => {
     delete process.env.RAZORPAY_MODE;
     const summary = await getBillingSummary({} as never, "user-1");

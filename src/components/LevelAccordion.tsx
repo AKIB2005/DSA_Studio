@@ -29,7 +29,8 @@ export function LevelAccordion({
   };
 
   const progress = useProgress();
-  const { ready } = useProgressAccess();
+  const { ready, failed, repository } = useProgressAccess();
+  const progressFailed = !ready && Boolean(failed || repository?.getSnapshot().status === "error");
 
   const rows: ProblemTableRow[] = level.problems.map((lp) => ({
     problem: PROBLEM_MAP[lp.id],
@@ -78,7 +79,8 @@ export function LevelAccordion({
             </div>
           ) : (
             <div className="mt-1.5 text-fluid-xs text-muted-foreground">
-              {total} {total === 1 ? "problem" : "problems"} • Loading progress…
+              {total} {total === 1 ? "problem" : "problems"} •{" "}
+              {progressFailed ? "Progress unavailable" : "Loading progress…"}
             </div>
           )}
         </div>
