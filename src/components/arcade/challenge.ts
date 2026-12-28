@@ -2,6 +2,7 @@ import { ROUNDS } from "./heap-harbor/engine";
 
 export const CHALLENGE_PARAM = "arcadeChallenge";
 export const CHALLENGE_SCHEMA_VERSION = 1;
+export const GUEST_ARCADE_PATH = "/";
 
 export type ChallengeGameId = "heap-harbor";
 
@@ -29,7 +30,9 @@ export function buildChallengeUrl(
   baseHref: string,
   input: { game: ChallengeGameId; roundId: string },
 ): string {
-  const url = new URL(baseHref);
+  const url = new URL(GUEST_ARCADE_PATH, baseHref);
+  url.search = "";
+  url.hash = "";
   url.searchParams.set(CHALLENGE_PARAM, encodeChallengeToken(input));
   return url.toString();
 }

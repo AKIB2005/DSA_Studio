@@ -134,6 +134,40 @@ describe("Replayable arcade challenge links", () => {
     expect(input.value).toContain("arcadeChallenge=v1.heap-harbor.dispatch");
   });
 
+  it("strips originating route, query parameters, and hash when sharing from a non-root URL", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    window.history.replaceState(
+      null,
+      "",
+      "/sheets/private-sheet-123?tab=notes&filter=dp&arcadeChallenge=v1.heap-harbor.dispatch#workspace-editor",
+    );
+    render(<MiniGames />);
+
+    const dialog = await screen.findByRole("dialog");
+    const harbor = await within(dialog).findByTestId("heap-harbor");
+    fireEvent.click(within(harbor).getByTestId("heap-harbor-share"));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const shared = new URL(writeText.mock.calls[0][0]);
+    expect(shared.origin).toBe(window.location.origin);
+    expect(shared.pathname).toBe("/");
+    expect(shared.hash).toBe("");
+    expect(Array.from(shared.searchParams.entries())).toEqual([
+      ["arcadeChallenge", "v1.heap-harbor.dispatch"],
+    ]);
+    expect(
+      buildChallengeUrl("https://dsa.studio/problems?topic=graphs#row-4", {
+        game: "heap-harbor",
+        roundId: "ties",
+      }),
+    ).toBe("https://dsa.studio/?arcadeChallenge=v1.heap-harbor.ties");
+  });
+
   it("recovers safely to playable Arcade entry for expired or malformed challenge links", async () => {
     window.history.replaceState(null, "", "/?arcadeChallenge=v99.heap-harbor.practice");
     const { unmount } = render(<MiniGames />);

@@ -170,7 +170,7 @@ export function HeapHarbor({
   );
 
   const shareCurrentRound = useCallback(async () => {
-    const baseHref = typeof window === "undefined" ? "https://dsa.studio/" : window.location.href;
+    const baseHref = typeof window === "undefined" ? "https://dsa.studio/" : window.location.origin;
     const shareUrl = buildChallengeUrl(baseHref, {
       game: "heap-harbor",
       roundId: round.id,
