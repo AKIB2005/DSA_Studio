@@ -142,7 +142,7 @@ function StudyWorkspace({ owner, initialMode }: { owner: string; initialMode?: S
   function emptyMessage() {
     if (options.bookmarkedOnly) {
       return Object.values(progress).some((entry) => entry.bookmarked)
-        ? "No bookmarked problems fit this session. Solved problems return only when a review is due. Try another filter or turn off Bookmarked only."
+        ? "No bookmarked problems fit this session. Solved problems and ones saved for revision appear only when a review is due (newly saved ones are due tomorrow). Try another session type or filter, or turn off Bookmarked only."
         : "You have no bookmarked problems yet. Bookmark some in the Problem Library, or turn off Bookmarked only.";
     }
     return options.mode === "revision"

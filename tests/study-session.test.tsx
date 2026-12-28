@@ -51,6 +51,7 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   view.progress = {};
+  view.access.owner = "guest";
 });
 
 describe("buildStudyPlan", () => {
@@ -234,12 +235,16 @@ describe("Bookmarked only on the Study page", () => {
     expect((start() as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("says when bookmarks exist but none fit the session", async () => {
+  it.each([
+    ["solved", { completed: true }],
+    ["saved for revision but not due", { needsRevision: true, nextReviewAt: "2999-01-01" }],
+  ])("says why nothing fits when the only bookmark is %s", async (_name, entry) => {
     const [first] = ids(fresh());
-    view.progress = { [first]: marked({ completed: true }) };
+    view.progress = { [first]: marked(entry) };
     render(<StudyPage />);
     fireEvent.click(await box());
     expect(screen.getByText(/no bookmarked problems fit this session/i)).toBeDefined();
+    expect(screen.getByText(/saved for revision .*review is due/i)).toBeDefined();
     expect((start() as HTMLButtonElement).disabled).toBe(true);
   });
 });
