@@ -61,7 +61,7 @@ export function ThemeSelector() {
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
+    if (!file || saving) return;
 
     const requestId = ++prepareRequestRef.current;
     setBgError("");
@@ -327,6 +327,7 @@ export function ThemeSelector() {
                 ref={fileInputRef}
                 type="file"
                 accept={CUSTOM_BACKGROUND_ACCEPT}
+                disabled={processing || saving}
                 aria-label="Choose custom background image"
                 className="sr-only"
                 onChange={(event) => void handleFileChange(event)}

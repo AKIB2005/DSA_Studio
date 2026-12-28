@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -167,6 +168,8 @@ function apply(
   root.setAttribute("data-theme-artwork", activeArtwork ? "true" : "false");
 }
 
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>("light");
   const [preset, setPresetState] = useState<ThemePresetId>(DEFAULT_THEME_PRESET);
@@ -175,6 +178,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [customBackgroundUrl, setCustomBackgroundUrl] = useState<string | null>(null);
   const customUrlRef = useRef<string | null>(null);
   const bgVersionRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const replaceCustomUrl = useCallback((nextUrl: string | null) => {
     const previous = customUrlRef.current;
@@ -213,18 +217,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!isPreferenceRestored) return;
     apply(mode, preset, isArtworkEnabled, Boolean(customBackgroundUrl));
   }, [mode, preset, isArtworkEnabled, customBackgroundUrl, isPreferenceRestored]);
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
 
     async function syncStoredBackground() {
       const version = ++bgVersionRef.current;
-      const stored = await loadCustomBackground();
-      if (cancelled || version !== bgVersionRef.current) return;
+      let stored;
+      try {
+        stored = await loadCustomBackground();
+      } catch {
+        return;
+      }
+      if (cancelled || !mountedRef.current || version !== bgVersionRef.current) return;
       if (stored) {
         const nextUrl = URL.createObjectURL(stored.blob);
         replaceCustomUrl(nextUrl);
@@ -243,6 +253,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     window.addEventListener("storage", onStorage);
     return () => {
+      mountedRef.current = false;
       cancelled = true;
       window.removeEventListener("storage", onStorage);
       if (customUrlRef.current) {
@@ -293,6 +304,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     async (bg: CustomBackgroundInput) => {
       await saveCustomBackground({ ...bg, updatedAt: Date.now() });
       bgVersionRef.current += 1;
+      if (!mountedRef.current) return;
       const nextUrl = URL.createObjectURL(bg.blob);
       replaceCustomUrl(nextUrl);
       setIsArtworkEnabled(true);
@@ -303,6 +315,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const removeCustomBackground = useCallback(async () => {
     await deleteCustomBackground();
     bgVersionRef.current += 1;
+    if (!mountedRef.current) return;
     replaceCustomUrl(null);
   }, [replaceCustomUrl]);
 

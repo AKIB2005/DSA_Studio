@@ -1,18 +1,22 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeBackground } from "@/components/ThemeBackground";
 import { ThemeSelector } from "@/components/ThemeSelector";
 import {
+  CUSTOM_BACKGROUND_SYNC_KEY,
   MAX_BACKGROUND_BYTES,
   computeTargetDimensions,
   validateBackgroundFile,
   type StoredCustomBackground,
 } from "@/lib/custom-background";
-import { ThemeProvider } from "@/lib/theme";
+import { ThemeProvider, useTheme } from "@/lib/theme";
 
 const storageState = vi.hoisted(() => ({
   stored: null as StoredCustomBackground | null,
+  loadError: null as Error | null,
   saveError: null as Error | null,
+  saveGate: null as Promise<void> | null,
   prepareError: null as Error | null,
   prepareGate: null as Promise<void> | null,
   nextUrlId: 0,
@@ -34,8 +38,12 @@ vi.mock("@/lib/custom-background", async (importOriginal) => {
         height: 720,
       };
     }),
-    loadCustomBackground: vi.fn(async () => storageState.stored),
+    loadCustomBackground: vi.fn(async () => {
+      if (storageState.loadError) throw storageState.loadError;
+      return storageState.stored;
+    }),
     saveCustomBackground: vi.fn(async (record: StoredCustomBackground) => {
+      if (storageState.saveGate) await storageState.saveGate;
       if (storageState.saveError) throw storageState.saveError;
       storageState.stored = record;
     }),
@@ -60,7 +68,9 @@ beforeEach(() => {
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.removeAttribute("data-theme-artwork");
   storageState.stored = null;
+  storageState.loadError = null;
   storageState.saveError = null;
+  storageState.saveGate = null;
   storageState.prepareError = null;
   storageState.prepareGate = null;
   storageState.nextUrlId = 0;
@@ -278,5 +288,84 @@ describe("Custom background in Theme Library", () => {
 
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1"));
     expect(screen.queryByAltText("Custom background preview")).toBeNull();
+  });
+
+  it("retains the current background when a cross-tab refresh read fails", async () => {
+    storageState.stored = {
+      blob: new File(["existing"], "existing.png", { type: "image/png" }),
+      name: "existing.png",
+      width: 800,
+      height: 600,
+      updatedAt: 1,
+    };
+    renderAppearance();
+
+    await waitFor(() =>
+      expect(document.querySelector('[aria-hidden="true"] img[src="blob:saved-1"]')).toBeTruthy(),
+    );
+
+    storageState.loadError = new Error("IndexedDB read failed");
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent("storage", { key: CUSTOM_BACKGROUND_SYNC_KEY }));
+    });
+
+    expect(document.querySelector('[aria-hidden="true"] img[src="blob:saved-1"]')).toBeTruthy();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:saved-1");
+  });
+
+  it("applies root dark class before descendant passive effects read DOM attributes", () => {
+    const observed: Array<{ mode: string; hasDarkClass: boolean }> = [];
+
+    function ThemeConsumer() {
+      const { mode } = useTheme();
+      useEffect(() => {
+        observed.push({
+          mode,
+          hasDarkClass: document.documentElement.classList.contains("dark"),
+        });
+      }, [mode]);
+      return null;
+    }
+
+    render(
+      <ThemeProvider>
+        <ThemeConsumer />
+        <ThemeSelector />
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to night mode" }));
+    expect(observed.at(-1)).toEqual({ mode: "dark", hasDarkClass: true });
+  });
+
+  it("disables the hidden file input during save and avoids leaking URLs if unmounted mid-save", async () => {
+    let releaseSave = () => {};
+    storageState.saveGate = new Promise((resolve) => {
+      releaseSave = resolve;
+    });
+
+    const view = renderAppearance();
+    fireEvent.click(screen.getByRole("button", { name: "Open theme library" }));
+
+    const input = screen.getByLabelText("Choose custom background image") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["img"], "img.png", { type: "image/png" })] },
+    });
+    await screen.findByAltText("Custom background preview");
+
+    const createCallsBeforeApply = vi.mocked(URL.createObjectURL).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      (screen.getByLabelText("Choose custom background image") as HTMLInputElement).disabled,
+    ).toBe(true);
+
+    view.unmount();
+    releaseSave();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(vi.mocked(URL.createObjectURL).mock.calls.length).toBe(createCallsBeforeApply);
   });
 });

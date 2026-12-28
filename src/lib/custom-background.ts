@@ -223,23 +223,23 @@ function notifyBackgroundSync() {
 }
 
 export async function loadCustomBackground(): Promise<StoredCustomBackground | null> {
-  let db: IDBDatabase | null = null;
+  if (typeof indexedDB === "undefined") return null;
+  const db = await openDatabase();
   try {
-    db = await openDatabase();
-    return await new Promise<StoredCustomBackground | null>((resolve) => {
-      const tx = db!.transaction(STORE_NAME, "readonly");
+    return await new Promise<StoredCustomBackground | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).get(ACTIVE_KEY);
       req.onsuccess = () => {
         const result = req.result as StoredCustomBackground | undefined;
         if (result && result.blob instanceof Blob) resolve(result);
         else resolve(null);
       };
-      req.onerror = () => resolve(null);
+      req.onerror = () => reject(req.error ?? new Error("Failed to read background."));
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to read background."));
+      tx.onabort = () => reject(tx.error ?? new Error("Failed to read background."));
     });
-  } catch {
-    return null;
   } finally {
-    db?.close();
+    db.close();
   }
 }
 
