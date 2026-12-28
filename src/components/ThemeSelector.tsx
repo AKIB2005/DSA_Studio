@@ -33,20 +33,24 @@ export function ThemeSelector() {
   const [bgError, setBgError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftUrlRef = useRef<string | null>(null);
+  const prepareRequestRef = useRef(0);
 
   const isDark = mode === "dark";
   const currentPreset = getThemePreset(preset);
 
   function clearDraft() {
+    prepareRequestRef.current += 1;
     if (draftUrlRef.current) {
       URL.revokeObjectURL(draftUrlRef.current);
       draftUrlRef.current = null;
     }
     setDraft(null);
+    setProcessing(false);
   }
 
   useEffect(() => {
     return () => {
+      prepareRequestRef.current += 1;
       if (draftUrlRef.current) {
         URL.revokeObjectURL(draftUrlRef.current);
         draftUrlRef.current = null;
@@ -59,21 +63,31 @@ export function ThemeSelector() {
     event.target.value = "";
     if (!file) return;
 
+    const requestId = ++prepareRequestRef.current;
     setBgError("");
     setProcessing(true);
     try {
       const processed = await prepareCustomBackground(file);
-      clearDraft();
+      if (requestId !== prepareRequestRef.current) {
+        URL.revokeObjectURL(processed.previewUrl);
+        return;
+      }
+      if (draftUrlRef.current) {
+        URL.revokeObjectURL(draftUrlRef.current);
+      }
       draftUrlRef.current = processed.previewUrl;
       setDraft(processed);
     } catch (error) {
+      if (requestId !== prepareRequestRef.current) return;
       setBgError(
         error instanceof Error
           ? error.message
           : "Could not read this image. Try another PNG, JPEG, or WebP file.",
       );
     } finally {
-      setProcessing(false);
+      if (requestId === prepareRequestRef.current) {
+        setProcessing(false);
+      }
     }
   }
 
@@ -303,7 +317,6 @@ export function ThemeSelector() {
             </div>
           )}
 
-          {/* Custom Background */}
           <div className="mt-3 space-y-2.5 border-t pt-3">
             <div className="flex items-center justify-between gap-2">
               <div>

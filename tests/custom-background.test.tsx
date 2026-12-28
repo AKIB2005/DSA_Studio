@@ -14,6 +14,7 @@ const storageState = vi.hoisted(() => ({
   stored: null as StoredCustomBackground | null,
   saveError: null as Error | null,
   prepareError: null as Error | null,
+  prepareGate: null as Promise<void> | null,
   nextUrlId: 0,
 }));
 
@@ -22,6 +23,7 @@ vi.mock("@/lib/custom-background", async (importOriginal) => {
   return {
     ...actual,
     prepareCustomBackground: vi.fn(async (file: File) => {
+      if (storageState.prepareGate) await storageState.prepareGate;
       actual.validateBackgroundFile(file);
       if (storageState.prepareError) throw storageState.prepareError;
       return {
@@ -60,6 +62,7 @@ beforeEach(() => {
   storageState.stored = null;
   storageState.saveError = null;
   storageState.prepareError = null;
+  storageState.prepareGate = null;
   storageState.nextUrlId = 0;
 
   let created = 0;
@@ -70,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("custom-background validation and resizing helpers", () => {
@@ -98,6 +102,46 @@ describe("custom-background validation and resizing helpers", () => {
     expect(computeTargetDimensions(1280, 720)).toEqual({ width: 1280, height: 720 });
     expect(computeTargetDimensions(3840, 2160)).toEqual({ width: 1920, height: 1080 });
     expect(computeTargetDimensions(2160, 3840)).toEqual({ width: 1080, height: 1920 });
+  });
+
+  it("handles real prepareCustomBackground decode errors and OffscreenCanvas resizing", async () => {
+    const actual =
+      await vi.importActual<typeof import("@/lib/custom-background")>("@/lib/custom-background");
+
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn().mockRejectedValueOnce(new Error("corrupt image bytes")),
+    );
+    await expect(
+      actual.prepareCustomBackground(new File(["bad"], "corrupt.png", { type: "image/png" })),
+    ).rejects.toThrow(/Could not read this image/);
+
+    const close = vi.fn();
+    const drawImage = vi.fn();
+    const resizedBlob = new Blob(["resized"], { type: "image/webp" });
+    const convertToBlob = vi.fn().mockResolvedValueOnce(resizedBlob);
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn().mockResolvedValueOnce({ width: 3840, height: 2160, close }),
+    );
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          return { drawImage };
+        }
+        convertToBlob = convertToBlob;
+      },
+    );
+
+    const prepared = await actual.prepareCustomBackground(
+      new File(["raw"], "photo.jpg", { type: "image/jpeg" }),
+    );
+    expect(prepared.width).toBe(1920);
+    expect(prepared.height).toBe(1080);
+    expect(prepared.blob).toBe(resizedBlob);
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1920, 1080);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -210,5 +254,29 @@ describe("Custom background in Theme Library", () => {
       expect(screen.getByRole("alert").textContent).toContain("Could not save this image"),
     );
     expect(document.querySelector('img[src="blob:saved-1"]')).toBeTruthy();
+  });
+
+  it("revokes late preview URLs if the Theme Library closes while processing", async () => {
+    let release = () => {};
+    storageState.prepareGate = new Promise((resolve) => {
+      release = resolve;
+    });
+
+    renderAppearance();
+    fireEvent.click(screen.getByRole("button", { name: "Open theme library" }));
+
+    const input = screen.getByLabelText("Choose custom background image") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["slow"], "slow.png", { type: "image/png" })] },
+    });
+
+    expect(screen.getByRole("status").textContent).toContain("Processing image");
+
+    // Close the popover before processing finishes.
+    fireEvent.click(screen.getByRole("button", { name: "Open theme library" }));
+    release();
+
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1"));
+    expect(screen.queryByAltText("Custom background preview")).toBeNull();
   });
 });

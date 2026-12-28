@@ -174,6 +174,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [isPreferenceRestored, setIsPreferenceRestored] = useState<boolean>(false);
   const [customBackgroundUrl, setCustomBackgroundUrl] = useState<string | null>(null);
   const customUrlRef = useRef<string | null>(null);
+  const bgVersionRef = useRef(0);
 
   const replaceCustomUrl = useCallback((nextUrl: string | null) => {
     const previous = customUrlRef.current;
@@ -221,8 +222,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     async function syncStoredBackground() {
+      const version = ++bgVersionRef.current;
       const stored = await loadCustomBackground();
-      if (cancelled) return;
+      if (cancelled || version !== bgVersionRef.current) return;
       if (stored) {
         const nextUrl = URL.createObjectURL(stored.blob);
         replaceCustomUrl(nextUrl);
@@ -290,6 +292,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const setCustomBackground = useCallback(
     async (bg: CustomBackgroundInput) => {
       await saveCustomBackground({ ...bg, updatedAt: Date.now() });
+      bgVersionRef.current += 1;
       const nextUrl = URL.createObjectURL(bg.blob);
       replaceCustomUrl(nextUrl);
       setIsArtworkEnabled(true);
@@ -299,6 +302,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const removeCustomBackground = useCallback(async () => {
     await deleteCustomBackground();
+    bgVersionRef.current += 1;
     replaceCustomUrl(null);
   }, [replaceCustomUrl]);
 

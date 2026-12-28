@@ -54,9 +54,17 @@ function loadImageElement(file: File): Promise<{
   width: number;
   height: number;
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  release: () => void;
 }> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
     const img = new Image();
     img.onload = () => {
       const width = img.naturalWidth;
@@ -66,16 +74,32 @@ function loadImageElement(file: File): Promise<{
         height,
         draw: (ctx, w, h) => {
           ctx.drawImage(img, 0, 0, w, h);
-          URL.revokeObjectURL(objectUrl);
+          release();
         },
+        release,
       });
     };
     img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
+      release();
       reject(new Error("Could not read this image. Try another PNG, JPEG, or WebP file."));
     };
     img.src = objectUrl;
   });
+}
+
+async function convertOffscreenCanvas(
+  canvas: OffscreenCanvas,
+  fallbackType: string,
+): Promise<Blob> {
+  try {
+    return await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
+  } catch {
+    try {
+      return await canvas.convertToBlob({ type: fallbackType, quality: 0.85 });
+    } catch {
+      throw new Error("Could not process this image. Try a smaller file.");
+    }
+  }
 }
 
 async function resizeImage(file: File): Promise<{ blob: Blob; width: number; height: number }> {
@@ -100,7 +124,7 @@ async function resizeImage(file: File): Promise<{ blob: Blob; width: number; hei
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("Could not process this image. Try a smaller file.");
         ctx.drawImage(bitmap, 0, 0, target.width, target.height);
-        const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
+        const blob = await convertOffscreenCanvas(canvas, file.type);
         return { blob, width: target.width, height: target.height };
       }
 
@@ -118,22 +142,26 @@ async function resizeImage(file: File): Promise<{ blob: Blob; width: number; hei
   }
 
   const decoded = await loadImageElement(file);
-  if (decoded.width <= 0 || decoded.height <= 0) {
-    throw new Error("Could not read this image. Try another PNG, JPEG, or WebP file.");
-  }
-  const target = computeTargetDimensions(decoded.width, decoded.height);
-  if (target.width === decoded.width && target.height === decoded.height) {
-    return { blob: file, width: target.width, height: target.height };
-  }
+  try {
+    if (decoded.width <= 0 || decoded.height <= 0) {
+      throw new Error("Could not read this image. Try another PNG, JPEG, or WebP file.");
+    }
+    const target = computeTargetDimensions(decoded.width, decoded.height);
+    if (target.width === decoded.width && target.height === decoded.height) {
+      return { blob: file, width: target.width, height: target.height };
+    }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = target.width;
-  canvas.height = target.height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not process this image. Try a smaller file.");
-  decoded.draw(ctx, target.width, target.height);
-  const blob = await canvasToBlob(canvas, file.type);
-  return { blob, width: target.width, height: target.height };
+    const canvas = document.createElement("canvas");
+    canvas.width = target.width;
+    canvas.height = target.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not process this image. Try a smaller file.");
+    decoded.draw(ctx, target.width, target.height);
+    const blob = await canvasToBlob(canvas, file.type);
+    return { blob, width: target.width, height: target.height };
+  } finally {
+    decoded.release();
+  }
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, fallbackType: string): Promise<Blob> {
