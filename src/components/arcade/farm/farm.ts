@@ -70,6 +70,7 @@ export function farm(world: World): GameScene {
     options: {
       applyWhenUnsaved: boolean;
       expectedRaw?: string | null;
+      expectedGarden?: string;
       requireExpectedRaw?: boolean;
     },
   ): Promise<SaveResult & { changed: boolean }> {
@@ -80,13 +81,16 @@ export function farm(world: World): GameScene {
           readFromStorage: saved,
           applyWhenUnsaved: options.applyWhenUnsaved,
           expectedRaw: options.requireExpectedRaw ? (options.expectedRaw ?? null) : lastRaw,
+          expectedGarden: options.requireExpectedRaw ? options.expectedGarden : undefined,
           requireExpectedRaw: options.requireExpectedRaw ?? false,
         });
         if (!disposed) {
           const prevRaw = lastRaw;
           garden = result.garden;
           saved = result.saved;
-          storageError = result.storageError;
+          storageError = result.conflict
+            ? storageError || result.storageError
+            : result.storageError;
           if (result.raw !== null || !result.storageError) {
             lastRaw = result.raw;
           }
@@ -276,7 +280,10 @@ export function farm(world: World): GameScene {
       const result = await persist(() => cloneGarden(nextGarden), {
         applyWhenUnsaved: false,
         expectedRaw: options?.expectedRaw,
-        requireExpectedRaw: options !== undefined && Object.hasOwn(options, "expectedRaw"),
+        expectedGarden: options?.expectedGarden,
+        requireExpectedRaw:
+          options !== undefined &&
+          (Object.hasOwn(options, "expectedRaw") || Object.hasOwn(options, "expectedGarden")),
       });
       if (result.changed && !disposed) tone(440, 0.55, 880);
       return result;

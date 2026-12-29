@@ -9,6 +9,7 @@ import {
   newGarden,
   readGarden,
   saveKey,
+  serializeGarden,
   tend,
   weather,
   yieldAt,
@@ -567,6 +568,118 @@ describe("Pocket Earth portable backup", () => {
     });
   });
 
+  it("requires re-confirmation when live unsaved gameplay changes with the same stored raw value", async () => {
+    const stored = { ...newGarden(1000), coins: 10 };
+    const storedRaw = JSON.stringify(stored);
+    const liveUpdated = { ...newGarden(1000), coins: 45 };
+    const incoming = makeRichGarden();
+    let raw = storedRaw;
+    const setItem = vi.fn((key: string, value: string) => {
+      if (key === saveKey) raw = value;
+    });
+    const storage: StorageLike = {
+      getItem: (key) => (key === saveKey ? raw : null),
+      setItem,
+    };
+
+    // Stored raw is still storedRaw, but live garden moved from 10 coins to 45 coins while unsaved.
+    const conflictResult = await persistGarden(() => incoming, liveUpdated, {
+      storage,
+      locks: null,
+      readFromStorage: false,
+      expectedRaw: storedRaw,
+      expectedGarden: serializeGarden(stored),
+      requireExpectedRaw: true,
+      applyWhenUnsaved: false,
+    });
+    expect(conflictResult).toEqual({
+      saved: false,
+      storageError: false,
+      conflict: true,
+      changed: false,
+      garden: liveUpdated,
+      raw: storedRaw,
+    });
+    expect(setItem).not.toHaveBeenCalled();
+    expect(JSON.parse(raw).coins).toBe(10);
+
+    // Re-confirming with the updated live garden expectation succeeds and writes the backup.
+    const confirmedResult = await persistGarden(() => incoming, liveUpdated, {
+      storage,
+      locks: null,
+      readFromStorage: false,
+      expectedRaw: conflictResult.raw,
+      expectedGarden: serializeGarden(conflictResult.garden),
+      requireExpectedRaw: true,
+      applyWhenUnsaved: false,
+    });
+    expect(confirmedResult.saved).toBe(true);
+    expect(confirmedResult.changed).toBe(true);
+    expect(JSON.parse(raw).coins).toBe(incoming.coins);
+  });
+
+  it("refreshes the open restore confirmation and requires re-confirmation when live garden changes without changing raw", async () => {
+    const initial = { ...newGarden(1000), coins: 12 };
+    const sameRaw = JSON.stringify(initial);
+    const liveChanged = { ...newGarden(1000), coins: 45 };
+    const incoming = makeRichGarden();
+    const exportGarden = vi
+      .fn()
+      .mockResolvedValueOnce({ garden: initial, raw: sameRaw })
+      .mockResolvedValueOnce({ garden: liveChanged, raw: sameRaw });
+    const restoreGarden = vi.fn().mockResolvedValue({
+      saved: true,
+      storageError: false,
+      garden: incoming,
+      raw: JSON.stringify(incoming),
+    });
+
+    const { rerender } = render(
+      <FarmPanel
+        info={makeFarmView({ saved: false, storageError: true, saveVersion: 1 })}
+        coins={initial.coins}
+        action={() => {}}
+        exportGarden={exportGarden}
+        restoreGarden={restoreGarden}
+      />,
+    );
+
+    const input = screen.getByLabelText("Pocket Earth backup file") as HTMLInputElement;
+    const goodJson = JSON.stringify(createPocketEarthBackup(incoming, 1_700_000_000_000));
+    const goodFile = new File([goodJson], "backup.json", { type: "application/json" });
+    fireEvent.change(input, { target: { files: [goodFile] } });
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Current save (replaced) · 12 coins");
+
+    // Live gameplay updates the garden while saving is unavailable (raw stays sameRaw).
+    rerender(
+      <FarmPanel
+        info={makeFarmView({ saved: false, storageError: true, saveVersion: 2 })}
+        coins={liveChanged.coins}
+        action={() => {}}
+        exportGarden={exportGarden}
+        restoreGarden={restoreGarden}
+      />,
+    );
+
+    await waitFor(() => {
+      const refreshed = screen.getByRole("alertdialog");
+      expect(refreshed.textContent).toContain("Current save (replaced) · 45 coins");
+      expect(refreshed.textContent).toContain(
+        "Your current save changed while this confirmation was open",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
+    await waitFor(() => {
+      expect(restoreGarden).toHaveBeenCalledWith(incoming, {
+        expectedRaw: sameRaw,
+        expectedGarden: serializeGarden(liveChanged),
+      });
+    });
+  });
+
   it("falls back when Web Locks are unavailable or reject", async () => {
     let raw: string | null = JSON.stringify(newGarden(1000));
     const storage: StorageLike = {
@@ -689,10 +802,13 @@ describe("Pocket Earth portable backup", () => {
       );
     });
 
-    // Re-confirming sends the refreshed expectedRaw
+    // Re-confirming sends the refreshed expectedRaw and expectedGarden
     fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
     await waitFor(() => {
-      expect(restoreGarden).toHaveBeenLastCalledWith(incoming, { expectedRaw: updatedRaw });
+      expect(restoreGarden).toHaveBeenLastCalledWith(incoming, {
+        expectedRaw: updatedRaw,
+        expectedGarden: serializeGarden(updated),
+      });
       expect(screen.getByRole("status").textContent).toContain("Backup restored.");
     });
 

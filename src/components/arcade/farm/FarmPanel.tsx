@@ -42,12 +42,14 @@ import {
 import {
   capacity,
   crops,
+  serializeGarden,
   sites,
   projects,
   type Crop,
   type FarmAction,
   type FarmView,
   type Garden,
+  type RestoreExpectation,
   type SaveResult,
   type SaveSnapshot,
 } from "./garden";
@@ -58,10 +60,7 @@ interface Props {
   coins: number;
   action: (command: FarmAction) => void;
   exportGarden?: () => Promise<SaveSnapshot>;
-  restoreGarden?: (
-    garden: Garden,
-    options?: { expectedRaw?: string | null },
-  ) => Promise<SaveResult>;
+  restoreGarden?: (garden: Garden, options?: RestoreExpectation) => Promise<SaveResult>;
   registerEscape?: (handler: ((repeat: boolean) => boolean) | null) => void;
 }
 
@@ -70,6 +69,7 @@ interface PendingRestore {
   incoming: GardenSummary;
   current: GardenSummary;
   expectedRaw: string | null;
+  expectedGarden: string;
   seenVersion: number;
   conflictNotice: string;
 }
@@ -137,11 +137,14 @@ export function FarmPanel(props: Props) {
         const now = Date.now();
         setPending((prev) => {
           if (!prev || prev.seenVersion === versionAtRefresh) return prev;
-          const changed = snapshot.raw !== prev.expectedRaw;
+          const nextGardenKey = serializeGarden(snapshot.garden);
+          const changed =
+            snapshot.raw !== prev.expectedRaw || nextGardenKey !== prev.expectedGarden;
           return {
             ...prev,
             current: summarizeGarden(snapshot.garden, now),
             expectedRaw: snapshot.raw,
+            expectedGarden: nextGardenKey,
             seenVersion: versionAtRefresh,
             conflictNotice: changed
               ? "Your current save changed while this confirmation was open. Review the updated summary before restoring."
@@ -190,6 +193,7 @@ export function FarmPanel(props: Props) {
         incoming: summarizeGarden(backup.garden, now),
         current: summarizeGarden(snapshot.garden, now),
         expectedRaw: snapshot.raw,
+        expectedGarden: serializeGarden(snapshot.garden),
         seenVersion: saveVersionRef.current,
         conflictNotice: "",
       });
@@ -216,6 +220,7 @@ export function FarmPanel(props: Props) {
     try {
       const result = await restoreGarden(pending.backup.garden, {
         expectedRaw: pending.expectedRaw,
+        expectedGarden: pending.expectedGarden,
       });
       if (result.conflict) {
         keepOpen = true;
@@ -226,6 +231,7 @@ export function FarmPanel(props: Props) {
                 ...prev,
                 current: summarizeGarden(result.garden, now),
                 expectedRaw: result.raw,
+                expectedGarden: serializeGarden(result.garden),
                 seenVersion: saveVersionRef.current,
                 conflictNotice:
                   "Your saved game changed before this restore finished. Review the updated current save below, then confirm again to replace it.",

@@ -115,12 +115,16 @@ export interface SaveResult {
   raw: string | null;
 }
 
-export interface PersistGardenOptions {
+export interface RestoreExpectation {
+  expectedRaw?: string | null;
+  expectedGarden?: string;
+}
+
+export interface PersistGardenOptions extends RestoreExpectation {
   storage?: StorageLike | null;
   locks?: LockManagerLike | null;
   readFromStorage?: boolean;
   applyWhenUnsaved?: boolean;
-  expectedRaw?: string | null;
   requireExpectedRaw?: boolean;
 }
 
@@ -149,6 +153,10 @@ export function cloneGarden(garden: Garden): Garden {
     plots: garden.plots.map((plot) => (plot ? { crop: plot.crop, planted: plot.planted } : null)),
     cities: garden.cities.map((city) => ({ level: city.level, departed: city.departed })),
   };
+}
+
+export function serializeGarden(garden: Garden): string {
+  return JSON.stringify(cloneGarden(garden));
 }
 
 export async function withGardenLock<T>(
@@ -310,6 +318,8 @@ export async function persistGarden(
   const applyWhenUnsaved = options.applyWhenUnsaved ?? true;
   const hasExpectedRaw = Object.hasOwn(options, "expectedRaw");
   const expectedRaw = options.expectedRaw ?? null;
+  const hasExpectedGarden = typeof options.expectedGarden === "string";
+  const expectedGarden = options.expectedGarden;
   const requireExpectedRaw = options.requireExpectedRaw ?? false;
 
   return withGardenLock(() => {
@@ -334,6 +344,20 @@ export async function persistGarden(
         garden: entry.garden ?? fallback,
         raw: entry.raw,
       };
+    }
+
+    if (requireExpectedRaw && hasExpectedGarden) {
+      const liveSerialized = serializeGarden(fallback);
+      if (liveSerialized !== expectedGarden) {
+        return {
+          saved: entry.garden !== null && liveSerialized === serializeGarden(entry.garden),
+          storageError: false,
+          conflict: true,
+          changed: false,
+          garden: fallback,
+          raw: entry.raw,
+        };
+      }
     }
 
     const externalChange = hasExpectedRaw && !entry.storageError && entry.raw !== expectedRaw;
