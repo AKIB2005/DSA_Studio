@@ -338,7 +338,8 @@ describe("Custom background in Theme Library", () => {
     expect(observed.at(-1)).toEqual({ mode: "dark", hasDarkClass: true });
   });
 
-  it("disables the hidden file input during save and avoids leaking URLs if unmounted mid-save", async () => {
+  it("disables the hidden file input during save, avoids leaking URLs if unmounted mid-save, and restores with artwork enabled", async () => {
+    localStorage.setItem("dsa-studio-theme-artwork", "false");
     let releaseSave = () => {};
     storageState.saveGate = new Promise((resolve) => {
       releaseSave = resolve;
@@ -367,5 +368,12 @@ describe("Custom background in Theme Library", () => {
     });
 
     expect(vi.mocked(URL.createObjectURL).mock.calls.length).toBe(createCallsBeforeApply);
+    expect(localStorage.getItem("dsa-studio-theme-artwork")).toBe("true");
+
+    renderAppearance();
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-theme-artwork")).toBe("true"),
+    );
+    expect(document.querySelector('[aria-hidden="true"] img[src^="blob:saved-"]')).toBeTruthy();
   });
 });

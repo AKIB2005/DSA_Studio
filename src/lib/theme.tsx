@@ -304,12 +304,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     async (bg: CustomBackgroundInput) => {
       await saveCustomBackground({ ...bg, updatedAt: Date.now() });
       bgVersionRef.current += 1;
+      try {
+        localStorage.setItem(STORAGE_KEY_ARTWORK, "true");
+      } catch {
+        // ignore
+      }
       if (!mountedRef.current) return;
       const nextUrl = URL.createObjectURL(bg.blob);
       replaceCustomUrl(nextUrl);
-      setIsArtworkEnabled(true);
+      setIsArtworkEnabledState(true);
     },
-    [replaceCustomUrl, setIsArtworkEnabled],
+    [replaceCustomUrl],
   );
 
   const removeCustomBackground = useCallback(async () => {
