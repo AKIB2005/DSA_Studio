@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/leaderboard";
 
@@ -20,12 +20,21 @@ vi.mock("@tanstack/react-router", () => ({
     children,
     to,
     search,
+    onClick,
   }: {
     children: ReactNode;
     to: string;
     search?: Record<string, unknown>;
+    onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   }) => (
-    <a href={to} data-search={JSON.stringify(search)}>
+    <a
+      href={to}
+      data-search={JSON.stringify(search)}
+      onClick={(event) => {
+        event.preventDefault();
+        onClick?.(event);
+      }}
+    >
       {children}
     </a>
   ),
@@ -155,7 +164,7 @@ describe("community leaderboard", () => {
     ).toBeTruthy();
   });
 
-  it("moves focus to the viewer row after navigation", async () => {
+  it("moves focus to the viewer row only after Find my rank is activated", async () => {
     mocks.search.page = 2;
 
     mocks.getBoard.mockResolvedValue(makeBoard([makeEntry(26, "202", 100, true)], 26));
@@ -163,12 +172,15 @@ describe("community leaderboard", () => {
     renderLeaderboard();
 
     const viewerRow = await screen.findByText("user-202");
+    const row = viewerRow.closest("li");
+
+    expect(row).not.toBeNull();
+    expect(document.activeElement).not.toBe(row);
+
+    fireEvent.click(screen.getByRole("link", { name: "Find my rank" }));
 
     await waitFor(() => {
-      expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
-      expect(document.activeElement?.textContent).toContain("user-202");
+      expect(document.activeElement).toBe(row);
     });
-
-    expect(viewerRow).toBeTruthy();
   });
 });

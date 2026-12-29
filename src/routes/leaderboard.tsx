@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -60,12 +60,14 @@ function LeaderboardPage() {
   });
 
   const viewerRowRef = useRef<HTMLLIElement | null>(null);
+  const [shouldFocusViewer, setShouldFocusViewer] = useState(false);
 
   useEffect(() => {
-    if (board.data?.entries.some((entry) => entry.isYou)) {
+    if (shouldFocusViewer && board.data?.entries.some((entry) => entry.isYou)) {
       viewerRowRef.current?.focus();
+      setShouldFocusViewer(false);
     }
-  }, [board.data, page]);
+  }, [shouldFocusViewer, board.data]);
   const pages = Math.max(1, Math.ceil((board.data?.total ?? 0) / leaderboardPageSize));
   return (
     <AppShell title="Community leaderboard">
@@ -142,6 +144,7 @@ function LeaderboardPage() {
             {online && board.data?.viewerRank != null && (
               <Button asChild size="sm" variant="outline">
                 <Link
+                  onClick={() => setShouldFocusViewer(true)}
                   to="/leaderboard"
                   search={{
                     filter,
