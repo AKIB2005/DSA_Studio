@@ -30,6 +30,8 @@ do $$
 declare
   skipped_count bigint;
   missing_count bigint;
+  unresolved_count bigint;
+  candidate record;
 begin
   drop table if exists pg_temp.skipped_legacy_profile_follows;
 
@@ -58,32 +60,10 @@ begin
   -- Leave username null when it would collide so the unique constraint cannot
   -- abort the repair. Each metadata key is trimmed and blank values are treated
   -- as missing before the fallback, matching login initialization.
-  insert into public.profiles (id, username, display_name, avatar_url)
-  select
-    candidate.id,
-    case
-      when candidate.username is not null
-       and not exists (
-         select 1
-         from public.profiles existing
-         where existing.username = candidate.username
-       )
-       and not exists (
-         select 1
-         from skipped_legacy_profile_follows other_skip
-         join auth.users other_user on other_user.id = other_skip.target
-         where other_skip.target <> candidate.id
-           and coalesce(
-             nullif(btrim(other_user.raw_user_meta_data ->> 'user_name'), ''),
-             nullif(btrim(other_user.raw_user_meta_data ->> 'preferred_username'), '')
-           ) = candidate.username
-       )
-      then candidate.username
-      else null
-    end,
-    candidate.display_name,
-    candidate.avatar_url
-  from (
+  -- Insert one owner at a time so a username committed by a concurrent login
+  -- after the collision check raises a unique violation that can be retried
+  -- with a null username instead of aborting the whole repair.
+  for candidate in
     select distinct
       u.id,
       coalesce(
@@ -104,13 +84,46 @@ begin
       ) as avatar_url
     from skipped_legacy_profile_follows s
     join auth.users u on u.id = s.target
-  ) candidate
-  where not exists (
-    select 1
-    from public.profiles p
-    where p.id = candidate.id
-  )
-  on conflict (id) do nothing;
+  loop
+    begin
+      insert into public.profiles (id, username, display_name, avatar_url)
+      select
+      candidate.id,
+      case
+        when candidate.username is not null
+         and not exists (
+           select 1
+           from public.profiles existing
+           where existing.username = candidate.username
+         )
+         and not exists (
+           select 1
+           from skipped_legacy_profile_follows other_skip
+           join auth.users other_user on other_user.id = other_skip.target
+           where other_skip.target <> candidate.id
+             and coalesce(
+               nullif(btrim(other_user.raw_user_meta_data ->> 'user_name'), ''),
+               nullif(btrim(other_user.raw_user_meta_data ->> 'preferred_username'), '')
+             ) = candidate.username
+         )
+        then candidate.username
+        else null
+      end,
+      candidate.display_name,
+      candidate.avatar_url
+      from (select candidate.id, candidate.username, candidate.display_name, candidate.avatar_url) c
+      where not exists (
+        select 1
+        from public.profiles p
+        where p.id = candidate.id
+      )
+      on conflict (id) do nothing;
+    exception when unique_violation then
+      insert into public.profiles (id, username, display_name, avatar_url)
+      values (candidate.id, null, candidate.display_name, candidate.avatar_url)
+      on conflict (id) do nothing;
+    end;
+  end loop;
 
   insert into public.profile_follows (follower, target)
   select s.follower, s.target
@@ -136,7 +149,31 @@ begin
       missing_count, skipped_count;
   end if;
 
+  -- Legacy follows that are still missing but whose card owner now has a
+  -- profile are left unchanged: they include intentional unfollows, which
+  -- cannot be told apart from follows dropped before the owner logged in.
+  -- Report them so they can be reconciled manually.
+  select count(*) into unresolved_count
+  from (
+    select distinct f.follower, c.owner_id
+    from public.studio_follows f
+    join public.studio_cards c on c.slug = f.target
+    join auth.users owner_account on owner_account.id = c.owner_id
+    join auth.users follower_account on follower_account.id = f.follower
+    join public.profiles p on p.id = c.owner_id
+    where f.follower <> c.owner_id
+      and not exists (
+        select 1
+        from public.profile_follows pf
+        where pf.follower = f.follower
+          and pf.target = c.owner_id
+      )
+  ) unresolved;
+
   raise notice
     'legacy follow repair verified: % skipped legacy follows present in profile_follows',
     skipped_count;
+  raise notice
+    'legacy follow repair: % missing legacy follows target an owner who now has a profile and were left unchanged for reconciliation (includes intentional unfollows)',
+    unresolved_count;
 end $$;
