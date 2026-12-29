@@ -395,11 +395,14 @@ html[data-theme-artwork="true"]:is(
 
 /* Soften artwork behind translucent surfaces. */
 [data-theme-artwork="true"] .bg-card,
-[data-theme-artwork="true"] [data-sidebar="sidebar"],
 [data-theme-artwork="true"] .bg-surface,
 [data-theme-artwork="true"] .bg-popover {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+}
+
+[data-theme-artwork="true"] [data-sidebar="sidebar"] {
+  background-color: var(--popover);
 }
 
 @layer base {

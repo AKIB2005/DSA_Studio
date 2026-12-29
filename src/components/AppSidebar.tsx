@@ -9,7 +9,7 @@ import {
   LayoutDashboard,
   LibraryBig,
   ClipboardList,
-  ChevronDown,
+  ChevronRight,
   Share2,
   Network,
   Sigma,
@@ -102,6 +102,9 @@ const iconMap: Record<string, LucideIcon> = {
   AppWindow,
 };
 
+const sectionLabelClass =
+  "h-8 px-2.5 text-xs font-semibold tracking-wide text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden pointer-coarse:h-9";
+
 function SidebarSection({
   label,
   open,
@@ -119,16 +122,19 @@ function SidebarSection({
   return (
     <nav aria-label={label}>
       <Collapsible open={expanded} onOpenChange={onOpenChange}>
-        <SidebarGroup className={expanded ? undefined : "py-0"}>
+        <SidebarGroup className="p-0">
           <SidebarGroupLabel
             asChild
-            className="h-9 w-full cursor-pointer justify-between text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
+            className={cn(
+              sectionLabelClass,
+              "w-full cursor-pointer justify-between gap-2 text-left transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-inset",
+            )}
           >
-            <CollapsibleTrigger className="group/section data-[state=closed]:h-8 md:data-[state=closed]:h-7">
+            <CollapsibleTrigger className="group/section">
               {label}
-              <ChevronDown
+              <ChevronRight
                 aria-hidden="true"
-                className="group-aria-expanded/section:rotate-180 motion-safe:transition-transform"
+                className="group-aria-expanded/section:rotate-90 motion-safe:transition-transform"
               />
             </CollapsibleTrigger>
           </SidebarGroupLabel>
@@ -156,13 +162,11 @@ export function AppSidebar() {
 
   return (
     <Sidebar variant="floating" collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border/40 p-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
+      <SidebarHeader className="border-b border-sidebar-border px-2 py-1.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
         <div
           className={cn(
-            "flex h-[clamp(2.5rem,calc(2rem+0.2vw+0.5vh),3.1rem)] w-full items-center justify-between transition-all",
-            collapsed
-              ? "h-8 w-8 justify-center p-0"
-              : "px-2 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center",
+            "flex h-10 w-full items-center justify-between gap-2",
+            collapsed ? "h-8 w-8 justify-center p-0" : "px-1.5",
           )}
         >
           {collapsed ? (
@@ -177,7 +181,7 @@ export function AppSidebar() {
                 className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
                 aria-label="DSA Studio dashboard"
               >
-                <StudioLogo className="size-9 shrink-0 rounded-lg bg-background object-contain" />
+                <StudioLogo className="size-8 shrink-0 rounded-lg object-contain" />
                 <span className="truncate text-sm font-semibold tracking-tight">DSA Studio</span>
               </Link>
               {isMobile ? (
@@ -201,13 +205,13 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent className="gap-1 px-2 pt-2 pb-2">
         <SidebarSection label="Workspace" open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
           <SidebarMenu>
             {workspaceLinks.map(({ to, label, icon: Icon }) => (
               <SidebarMenuItem key={to}>
                 <SidebarMenuButton asChild isActive={isRouteActive(to)} tooltip={label}>
-                  <Link to={to} onClick={closeMobileSidebar}>
+                  <Link to={to} activeOptions={{ exact: to === "/" }} onClick={closeMobileSidebar}>
                     <Icon />
                     <span className="truncate">{label}</span>
                   </Link>
@@ -232,9 +236,9 @@ export function AppSidebar() {
           </SidebarMenu>
         </SidebarSection>
 
-        <nav aria-label="Topics">
-          <SidebarGroup>
-            <SidebarGroupLabel>Topics</SidebarGroupLabel>
+        <nav aria-label="Topics" className="mt-1 border-t border-sidebar-border pt-1">
+          <SidebarGroup className="p-0">
+            <SidebarGroupLabel className={sectionLabelClass}>Topics</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {TOPICS.map((t) => {
@@ -260,7 +264,7 @@ export function AppSidebar() {
         </nav>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border/40 p-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
+      <SidebarFooter className="border-t border-sidebar-border px-2 py-1.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
         <nav aria-label="Visualization Lab">
           <SidebarGroup className="p-0">
             <SidebarGroupContent>
