@@ -178,6 +178,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [customBackgroundUrl, setCustomBackgroundUrl] = useState<string | null>(null);
   const customUrlRef = useRef<string | null>(null);
   const bgVersionRef = useRef(0);
+  const artworkToggleVersionRef = useRef(0);
   const mountedRef = useRef(true);
 
   const replaceCustomUrl = useCallback((nextUrl: string | null) => {
@@ -248,6 +249,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     function onStorage(event: StorageEvent) {
       if (event.key === CUSTOM_BACKGROUND_SYNC_KEY) {
         void syncStoredBackground();
+      } else if (event.key === STORAGE_KEY_ARTWORK) {
+        artworkToggleVersionRef.current += 1;
+        setIsArtworkEnabledState(event.newValue !== "false");
       }
     }
 
@@ -282,6 +286,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setIsArtworkEnabled = useCallback((enabled: boolean) => {
+    artworkToggleVersionRef.current += 1;
     setIsArtworkEnabledState(enabled);
     try {
       localStorage.setItem(STORAGE_KEY_ARTWORK, String(enabled));
@@ -302,17 +307,23 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setCustomBackground = useCallback(
     async (bg: CustomBackgroundInput) => {
+      const toggleVersion = artworkToggleVersionRef.current;
       await saveCustomBackground({ ...bg, updatedAt: Date.now() });
       bgVersionRef.current += 1;
-      try {
-        localStorage.setItem(STORAGE_KEY_ARTWORK, "true");
-      } catch {
-        // ignore
+      const shouldActivateArtwork = toggleVersion === artworkToggleVersionRef.current;
+      if (shouldActivateArtwork) {
+        try {
+          localStorage.setItem(STORAGE_KEY_ARTWORK, "true");
+        } catch {
+          // ignore
+        }
       }
       if (!mountedRef.current) return;
       const nextUrl = URL.createObjectURL(bg.blob);
       replaceCustomUrl(nextUrl);
-      setIsArtworkEnabledState(true);
+      if (shouldActivateArtwork) {
+        setIsArtworkEnabledState(true);
+      }
     },
     [replaceCustomUrl],
   );

@@ -376,4 +376,58 @@ describe("Custom background in Theme Library", () => {
     );
     expect(document.querySelector('[aria-hidden="true"] img[src^="blob:saved-"]')).toBeTruthy();
   });
+
+  it("syncs artwork activation across tabs and preserves artwork toggles made during a pending Apply", async () => {
+    localStorage.setItem("dsa-studio-theme-artwork", "false");
+    storageState.stored = {
+      blob: new File(["existing"], "existing.png", { type: "image/png" }),
+      name: "existing.png",
+      width: 800,
+      height: 600,
+      updatedAt: 1,
+    };
+    renderAppearance();
+
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-theme-artwork")).toBe("false"),
+    );
+
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "dsa-studio-theme-artwork", newValue: "true" }),
+      );
+    });
+
+    expect(document.documentElement.getAttribute("data-theme-artwork")).toBe("true");
+    expect(document.querySelector('[aria-hidden="true"] img[src^="blob:saved-"]')).toBeTruthy();
+
+    cleanup();
+
+    localStorage.setItem("dsa-studio-theme-artwork", "true");
+    let releaseSave = () => {};
+    storageState.saveGate = new Promise((resolve) => {
+      releaseSave = resolve;
+    });
+
+    renderAppearance();
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-theme-artwork")).toBe("true"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open theme library" }));
+    const input = screen.getByLabelText("Choose custom background image") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["img"], "img.png", { type: "image/png" })] },
+    });
+    await screen.findByAltText("Custom background preview");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("switch", { name: /Background Artwork/i }));
+    expect(localStorage.getItem("dsa-studio-theme-artwork")).toBe("false");
+
+    releaseSave();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy());
+
+    expect(document.documentElement.getAttribute("data-theme-artwork")).toBe("false");
+    expect(localStorage.getItem("dsa-studio-theme-artwork")).toBe("false");
+  });
 });
