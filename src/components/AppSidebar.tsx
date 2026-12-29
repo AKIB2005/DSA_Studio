@@ -6,6 +6,8 @@ import {
   Boxes,
   Folders,
   LayoutDashboard,
+  LibraryBig,
+  ClipboardList,
   Share2,
   Network,
   Sigma,
@@ -58,22 +60,18 @@ import { cn } from "@/lib/utils";
 const workspaceLinks = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/practice", label: "Topic Tracks", icon: BookOpenCheck },
+  { to: "/problems", label: "Problem Library", icon: LibraryBig },
   { to: "/sheets", label: "My Sheets", icon: Folders },
   { to: "/help", label: "Help & Contact", icon: CircleHelp },
 ] as const;
 
 const studyToolLinks = [
+  { to: "/study", label: "Study Sessions", icon: ClipboardList },
   { to: "/revision", label: "Revision", icon: RotateCcw },
   { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
   { to: "/notes", label: "Notes Library", icon: StickyNote },
   { to: "/progress", label: "Progress", icon: BarChart3 },
 ] as const;
-
-const visualizationLink = {
-  to: "/visualizations",
-  label: "Visualization Lab",
-  icon: Boxes,
-} as const;
 
 const iconMap: Record<string, LucideIcon> = {
   Share2,
@@ -136,10 +134,7 @@ export function AppSidebar() {
                 aria-label="DSA Studio dashboard"
               >
                 <StudioLogo className="size-9 shrink-0 rounded-lg bg-background object-contain" />
-                <div className="flex flex-col leading-tight truncate">
-                  <span className="text-fluid-sm font-semibold truncate">DSA Studio</span>
-                  <span className="text-fluid-2xs text-muted-foreground">Practice tracker</span>
-                </div>
+                <span className="truncate text-sm font-semibold tracking-tight">DSA Studio</span>
               </Link>
               {isMobile ? (
                 <Button
@@ -183,31 +178,6 @@ export function AppSidebar() {
           </SidebarGroup>
         </nav>
 
-        <SidebarGroup>
-          <SidebarGroupLabel>Topics</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {TOPICS.map((t) => {
-                const Icon = iconMap[t.icon] ?? Layers;
-                return (
-                  <SidebarMenuItem key={t.slug}>
-                    <SidebarMenuButton asChild isActive={isTopicActive(t.slug)} tooltip={t.name}>
-                      <Link
-                        to="/topics/$slug"
-                        params={{ slug: t.slug }}
-                        onClick={closeMobileSidebar}
-                      >
-                        <Icon />
-                        <span className="truncate">{t.name}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
         <nav aria-label="Study tools">
           <SidebarGroup>
             <SidebarGroupLabel>Study tools</SidebarGroupLabel>
@@ -223,6 +193,33 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </nav>
+
+        <nav aria-label="Topics">
+          <SidebarGroup>
+            <SidebarGroupLabel>Topics</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {TOPICS.map((t) => {
+                  const Icon = iconMap[t.icon] ?? Layers;
+                  return (
+                    <SidebarMenuItem key={t.slug}>
+                      <SidebarMenuButton asChild isActive={isTopicActive(t.slug)} tooltip={t.name}>
+                        <Link
+                          to="/topics/$slug"
+                          params={{ slug: t.slug }}
+                          onClick={closeMobileSidebar}
+                        >
+                          <Icon />
+                          <span className="truncate">{t.name}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

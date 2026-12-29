@@ -76,7 +76,7 @@ test("workspace navigation lives in the sidebar and Go Pro stays in the header",
   }
 
   const workspace = page.getByRole("navigation", { name: "Workspace", exact: true });
-  for (const destination of ["Dashboard", "Topic Tracks", "My Sheets"]) {
+  for (const destination of ["Dashboard", "Topic Tracks", "Problem Library", "My Sheets"]) {
     await expect(workspace.getByRole("link", { name: destination, exact: true })).toBeInViewport();
   }
 
@@ -84,8 +84,12 @@ test("workspace navigation lives in the sidebar and Go Pro stays in the header",
   for (const destination of ["Revision", "Bookmarks", "Notes Library", "Progress"]) {
     await expect(studyTools.getByRole("link", { name: destination, exact: true })).toBeVisible();
   }
-  await studyTools.getByRole("link", { name: "Progress", exact: true }).scrollIntoViewIfNeeded();
-  await expect(studyTools.getByRole("link", { name: "Progress", exact: true })).toBeInViewport();
+  const lastTopic = page
+    .getByRole("navigation", { name: "Topics", exact: true })
+    .getByRole("link")
+    .last();
+  await lastTopic.scrollIntoViewIfNeeded();
+  await expect(lastTopic).toBeInViewport();
   expect(
     await page.locator('[data-sidebar="content"]').evaluate((element) => element.scrollTop),
   ).toBeGreaterThan(0);
@@ -98,9 +102,9 @@ test("workspace navigation lives in the sidebar and Go Pro stays in the header",
     visualizationLab.getByRole("link", { name: "Visualization Lab", exact: true }),
   ).toBeInViewport();
   await expect(visualizationLab.getByRole("link", { name: "Source", exact: true })).toHaveCount(0);
-  await expect(workspace.getByRole("link", { name: "Problem Library", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(
+    studyTools.getByRole("link", { name: "Study Sessions", exact: true }),
+  ).toHaveAttribute("href", "/study");
 
   await visualizationLab.getByRole("link", { name: "Visualization Lab", exact: true }).click();
   await expect(page).toHaveURL(/\/visualizations\/?$/);
