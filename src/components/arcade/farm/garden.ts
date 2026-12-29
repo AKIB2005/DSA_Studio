@@ -315,12 +315,17 @@ export async function persistGarden(
   return withGardenLock(() => {
     const entry = readGardenEntry(storage);
 
-    if (
-      requireExpectedRaw &&
-      !entry.storageError &&
-      storage !== null &&
-      entry.raw !== expectedRaw
-    ) {
+    if (requireExpectedRaw && (entry.storageError || storage === null)) {
+      return {
+        saved: false,
+        storageError: true,
+        changed: false,
+        garden: fallback,
+        raw: expectedRaw,
+      };
+    }
+
+    if (requireExpectedRaw && entry.raw !== expectedRaw) {
       return {
         saved: entry.garden !== null,
         storageError: false,
@@ -355,7 +360,7 @@ export async function persistGarden(
         saved: false,
         storageError: true,
         changed: false,
-        garden: externalChange && entry.garden ? entry.garden : (entry.garden ?? fallback),
+        garden: current,
         raw: observedRaw,
       };
     }

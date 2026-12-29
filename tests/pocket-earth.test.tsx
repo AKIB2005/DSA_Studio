@@ -464,6 +464,109 @@ describe("Pocket Earth portable backup", () => {
     expect(JSON.parse(raw).coins).toBe(88);
   });
 
+  it("preserves unsaved gameplay in memory when a restore fails against the unchanged stored revision", async () => {
+    const initial = { ...newGarden(1000), coins: 10 };
+    const raw = JSON.stringify(initial);
+    const storage: StorageLike = {
+      getItem: (key) => (key === saveKey ? raw : null),
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    // Start from saved garden, then make a gameplay change while setItem fails.
+    const failedGameplay = await persistGarden(
+      (current) => ({ ...current, coins: current.coins + 5 }),
+      initial,
+      {
+        storage,
+        locks: null,
+        readFromStorage: true,
+        expectedRaw: raw,
+        applyWhenUnsaved: true,
+      },
+    );
+    expect(failedGameplay.saved).toBe(false);
+    expect(failedGameplay.storageError).toBe(true);
+    expect(failedGameplay.garden.coins).toBe(15);
+    expect(failedGameplay.raw).toBe(raw);
+
+    // Attempt a restore while writes still fail (matching farm.ts passing readFromStorage: false).
+    const failedRestore = await persistGarden(() => makeRichGarden(), failedGameplay.garden, {
+      storage,
+      locks: null,
+      readFromStorage: false,
+      expectedRaw: failedGameplay.raw,
+      requireExpectedRaw: true,
+      applyWhenUnsaved: false,
+    });
+    expect(failedRestore).toEqual({
+      saved: false,
+      storageError: true,
+      changed: false,
+      garden: failedGameplay.garden,
+      raw,
+    });
+    expect(failedRestore.garden.coins).toBe(15);
+    expect(JSON.parse(raw).coins).toBe(10);
+
+    // Same invariant holds for an unguarded failed restore against the unchanged revision.
+    const unguardedRestore = await persistGarden(() => makeRichGarden(), failedGameplay.garden, {
+      storage,
+      locks: null,
+      readFromStorage: false,
+      expectedRaw: failedGameplay.raw,
+      applyWhenUnsaved: false,
+    });
+    expect(unguardedRestore.garden.coins).toBe(15);
+    expect(unguardedRestore.raw).toBe(raw);
+  });
+
+  it("stops a guarded restore before writing if storage cannot be read", async () => {
+    const fallback = { ...newGarden(1000), coins: 15 };
+    const expectedRaw = JSON.stringify({ ...newGarden(1000), coins: 10 });
+    const setItem = vi.fn();
+    const unreadableStorage: StorageLike = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem,
+    };
+
+    const result = await persistGarden(() => makeRichGarden(), fallback, {
+      storage: unreadableStorage,
+      locks: null,
+      readFromStorage: false,
+      expectedRaw,
+      requireExpectedRaw: true,
+      applyWhenUnsaved: false,
+    });
+    expect(result).toEqual({
+      saved: false,
+      storageError: true,
+      changed: false,
+      garden: fallback,
+      raw: expectedRaw,
+    });
+    expect(setItem).not.toHaveBeenCalled();
+
+    const nullStorageResult = await persistGarden(() => makeRichGarden(), fallback, {
+      storage: null,
+      locks: null,
+      readFromStorage: false,
+      expectedRaw,
+      requireExpectedRaw: true,
+      applyWhenUnsaved: false,
+    });
+    expect(nullStorageResult).toEqual({
+      saved: false,
+      storageError: true,
+      changed: false,
+      garden: fallback,
+      raw: expectedRaw,
+    });
+  });
+
   it("falls back when Web Locks are unavailable or reject", async () => {
     let raw: string | null = JSON.stringify(newGarden(1000));
     const storage: StorageLike = {
