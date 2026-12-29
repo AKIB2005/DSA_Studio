@@ -17,7 +17,7 @@ const RETRY_WINDOW_MS = 30_000;
 const lastRetry = new WeakMap<object, { href: string; until: number }>();
 
 const primaryClass =
-  "inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-60";
 const secondaryClass =
   "inline-flex min-h-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const supportClass = "font-medium text-foreground underline underline-offset-4";
@@ -35,10 +35,12 @@ function isOutdatedBuild(error: unknown) {
  */
 export function CrashScreen({
   reason,
+  retrying = false,
   onRetry,
   onReload,
 }: {
   reason: CrashReason;
+  retrying?: boolean;
   onRetry: () => void;
   onReload: () => void;
 }) {
@@ -72,6 +74,7 @@ export function CrashScreen({
           <button
             type="button"
             onClick={reason === "first" ? onRetry : onReload}
+            disabled={reason === "first" && retrying}
             className={primaryClass}
           >
             {reason === "first" ? "Try again" : "Reload page"}
@@ -108,6 +111,8 @@ export function RootErrorScreen({ error, reset }: { error: unknown; reset: () =>
     return retry?.href === href && Date.now() < retry.until;
   });
 
+  const [retrying, setRetrying] = useState(false);
+
   // Logged while rendering, because effects never run during server rendering.
   console.error(error);
 
@@ -116,6 +121,7 @@ export function RootErrorScreen({ error, reset }: { error: unknown; reset: () =>
   }, [error]);
 
   async function retry() {
+    setRetrying(true);
     // The window starts when the retry ends, however long that takes.
     const attempt = { href, until: Infinity };
     lastRetry.set(router, attempt);
@@ -129,6 +135,7 @@ export function RootErrorScreen({ error, reset }: { error: unknown; reset: () =>
   return (
     <CrashScreen
       reason={isOutdatedBuild(error) ? "outdated" : repeated ? "repeated" : "first"}
+      retrying={retrying}
       onRetry={() => void retry()}
       onReload={() => window.location.reload()}
     />

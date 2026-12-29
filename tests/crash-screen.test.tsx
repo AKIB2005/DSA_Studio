@@ -18,7 +18,7 @@ import { getRouter } from "@/router";
 const SECRET = "token=abc123 learner@example.com";
 
 let broken = true;
-let whileLoading = () => {};
+let whileLoading: () => void | Promise<void> = () => {};
 
 function renderAt(path: string, message = SECRET) {
   const rootRoute = createRootRoute({
@@ -29,9 +29,12 @@ function renderAt(path: string, message = SECRET) {
     getParentRoute: () => rootRoute,
     path: "/loader",
     loader: () => {
-      whileLoading();
-      if (broken) throw new Error(message);
-      return null;
+      const load = () => {
+        if (broken) throw new Error(message);
+        return null;
+      };
+      const wait = whileLoading();
+      return wait ? wait.then(load) : load();
     },
     component: () => <p>Loader page works</p>,
   });
@@ -159,6 +162,45 @@ describe("how long a retry is remembered", () => {
   });
 });
 
+describe("while a retry is running", () => {
+  const slowRetry = async () => {
+    renderAt("/loader");
+    await heading();
+    const loads: Array<() => void> = [];
+    whileLoading = () => new Promise<void>((resolve) => loads.push(resolve));
+    return { loads, button: screen.getByRole<HTMLButtonElement>("button", { name: "Try again" }) };
+  };
+
+  it("cannot be started a second time", async () => {
+    const { loads, button } = await slowRetry();
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(loads.length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    fireEvent.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(button.isConnected).toBe(true);
+    expect(button.disabled).toBe(true);
+    expect(loads).toHaveLength(1);
+    loads.forEach((resolve) => resolve());
+    const reload = await screen.findByRole<HTMLButtonElement>("button", { name: "Reload page" });
+    expect(reload.disabled).toBe(false);
+  });
+
+  it("shows the page when the slow retry succeeds", async () => {
+    const { loads, button } = await slowRetry();
+
+    broken = false;
+    fireEvent.click(button);
+    await waitFor(() => expect(loads).toHaveLength(1));
+    loads[0]();
+
+    expect(await screen.findByText("Loader page works")).toBeTruthy();
+  });
+});
+
 describe("what the crash screen leaves out", () => {
   it("shows no error message and keeps private link tokens out of support links", async () => {
     renderAt("/s/private-share-token");
@@ -194,6 +236,17 @@ describe("an app update since the page was opened", () => {
   it("reloads when the button is pressed", () => {
     const onReload = vi.fn();
     render(<CrashScreen reason="outdated" onRetry={vi.fn()} onReload={onReload} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+
+    expect(onReload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a button that asks for a reload", () => {
+  it("stays usable even if a retry is still marked as running", () => {
+    const onReload = vi.fn();
+    render(<CrashScreen reason="repeated" retrying onRetry={vi.fn()} onReload={onReload} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
 
