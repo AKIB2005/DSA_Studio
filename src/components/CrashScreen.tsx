@@ -14,7 +14,7 @@ const MESSAGES: Record<CrashReason, string> = {
 
 // A crash this soon after "Try again" counts as the same problem coming back.
 const RETRY_WINDOW_MS = 30_000;
-const lastRetry = new WeakMap<object, { path: string; at: number }>();
+const lastRetry = new WeakMap<object, { href: string; until: number }>();
 
 const primaryClass =
   "inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -102,10 +102,10 @@ export function CrashScreen({
 
 export function RootErrorScreen({ error, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
-  const path = router.state.location.pathname;
+  const href = router.state.location.href;
   const [repeated, setRepeated] = useState(() => {
     const retry = lastRetry.get(router);
-    return retry?.path === path && Date.now() - retry.at < RETRY_WINDOW_MS;
+    return retry?.href === href && Date.now() < retry.until;
   });
 
   // Logged while rendering, because effects never run during server rendering.
@@ -116,8 +116,11 @@ export function RootErrorScreen({ error, reset }: { error: unknown; reset: () =>
   }, [error]);
 
   async function retry() {
-    lastRetry.set(router, { path, at: Date.now() });
+    // The window starts when the retry ends, however long that takes.
+    const attempt = { href, until: Infinity };
+    lastRetry.set(router, attempt);
     await router.invalidate();
+    attempt.until = Date.now() + RETRY_WINDOW_MS;
     reset();
     // Only matters if this screen is still here, which means the retry failed.
     setRepeated(true);

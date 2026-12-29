@@ -18,6 +18,7 @@ import { getRouter } from "@/router";
 const SECRET = "token=abc123 learner@example.com";
 
 let broken = true;
+let whileLoading = () => {};
 
 function renderAt(path: string, message = SECRET) {
   const rootRoute = createRootRoute({
@@ -28,6 +29,7 @@ function renderAt(path: string, message = SECRET) {
     getParentRoute: () => rootRoute,
     path: "/loader",
     loader: () => {
+      whileLoading();
       if (broken) throw new Error(message);
       return null;
     },
@@ -52,7 +54,8 @@ function renderAt(path: string, message = SECRET) {
     routeTree: rootRoute.addChildren([loaderRoute, renderRoute, sharedRoute]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  return render(<RouterProvider router={router} />);
+  render(<RouterProvider router={router} />);
+  return router;
 }
 
 const heading = () => screen.findByRole("heading", { level: 1, name: "This page didn't load" });
@@ -60,6 +63,7 @@ const hrefs = () => screen.getAllByRole("link").map((link) => link.getAttribute(
 
 beforeEach(() => {
   broken = true;
+  whileLoading = () => {};
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   window.scrollTo = () => {};
@@ -106,6 +110,52 @@ describe.each([
     expect(screen.getByText(/failed again/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("link", { name: "Get help" })).toBeTruthy();
+  });
+});
+
+describe("how long a retry is remembered", () => {
+  let now = 1_000_000;
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+
+  const failRetry = async (path: string) => {
+    const router = renderAt(path);
+    await heading();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Reload page" });
+    return router;
+  };
+
+  it("treats a different query string as a new problem", async () => {
+    const router = await failRetry("/render?a=1");
+
+    await router.navigate({ href: "/render?a=2" });
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("forgets the retry once some time has passed", async () => {
+    const router = await failRetry("/render");
+
+    now += 31_000;
+    await router.navigate({ href: "/loader" });
+    await router.navigate({ href: "/render" });
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("still offers a reload when the retry itself is slow to fail", async () => {
+    renderAt("/loader");
+    await heading();
+
+    whileLoading = () => {
+      now += 31_000;
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("button", { name: "Reload page" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });
 
