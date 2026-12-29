@@ -1,4 +1,5 @@
-﻿import { useQuery } from "@tanstack/react-query";
+﻿import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -58,6 +59,13 @@ function LeaderboardPage() {
     refetchInterval: 60_000,
   });
 
+  const viewerRowRef = useRef<HTMLLIElement | null>(null);
+
+  useEffect(() => {
+    if (board.data?.entries.some((entry) => entry.isYou)) {
+      viewerRowRef.current?.focus();
+    }
+  }, [board.data, page]);
   const pages = Math.max(1, Math.ceil((board.data?.total ?? 0) / leaderboardPageSize));
   return (
     <AppShell title="Community leaderboard">
@@ -131,6 +139,19 @@ function LeaderboardPage() {
                 </Button>
               ))}
             </nav>
+            {online && board.data?.viewerRank != null && (
+              <Button asChild size="sm" variant="outline">
+                <Link
+                  to="/leaderboard"
+                  search={{
+                    filter,
+                    page: Math.ceil(board.data.viewerRank / leaderboardPageSize),
+                  }}
+                >
+                  Find my rank
+                </Link>
+              </Button>
+            )}
             {online && board.data && (
               <span className="text-xs text-muted-foreground">
                 {board.data.syncedAt ? (
@@ -146,7 +167,15 @@ function LeaderboardPage() {
               </span>
             )}
           </div>
-
+          {online && board.data?.viewer && board.data.viewerRank === null && (
+            <p
+              role="status"
+              className="border-b border-border px-5 py-3 text-sm text-muted-foreground"
+            >
+              Your account isn't included in this role filter. The All members view may show your
+              rank if you're eligible.
+            </p>
+          )}
           {!online ? (
             <p role="status" className="p-5 text-sm">
               You're offline. Reconnect to open the leaderboard.
@@ -181,6 +210,8 @@ function LeaderboardPage() {
                   {board.data.entries.map((entry) => (
                     <li
                       key={entry.githubId ?? entry.rank}
+                      ref={entry.isYou ? viewerRowRef : undefined}
+                      tabIndex={entry.isYou ? -1 : undefined}
                       className={cn(
                         "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 px-3 py-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:gap-x-3 sm:px-5 lg:grid-cols-[2rem_minmax(0,1fr)_auto_4rem]",
                         entry.isYou && "bg-primary/8",
