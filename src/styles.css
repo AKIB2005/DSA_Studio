@@ -100,7 +100,7 @@
 
   --theme-panel-opacity: 1;
   --surface-hue: 242;
-  --surface: oklch(0.96 0.014 var(--surface-hue) / var(--theme-panel-opacity));
+  --surface: oklch(0.987 0.004 var(--surface-hue) / var(--theme-panel-opacity));
   --surface-muted: color-mix(in oklab, var(--surface), var(--card));
   --hover: oklch(0.955 0.008 247);
 
@@ -165,7 +165,7 @@
   --background: oklch(0.19 0.03 265); /* #0F172A */
   --foreground: oklch(0.965 0.005 247);
 
-  --surface: oklch(0.285 0.023 var(--surface-hue) / var(--theme-panel-opacity));
+  --surface: oklch(0.245 0.018 var(--surface-hue) / var(--theme-panel-opacity));
   --surface-muted: color-mix(in oklab, var(--surface), var(--card));
   --hover: oklch(0.275 0.03 265);
 
@@ -339,6 +339,7 @@ html:is(
   [data-theme="greenhouse-studio"],
   [data-theme="mountain-observatory"]
 ) {
+  --surface: oklch(0.96 0.014 var(--surface-hue) / var(--theme-panel-opacity));
   --canvas: oklch(0.965 0.014 var(--theme-hue));
   --background: oklch(0.975 0.014 var(--theme-hue) / var(--theme-panel-opacity));
   --card: oklch(0.99 0.008 var(--theme-hue) / var(--theme-panel-opacity));
@@ -355,6 +356,7 @@ html.dark:is(
     [data-theme="greenhouse-studio"],
     [data-theme="mountain-observatory"]
   ) {
+  --surface: oklch(0.285 0.023 var(--surface-hue) / var(--theme-panel-opacity));
   --canvas: oklch(0.145 0.023 var(--theme-hue));
   --background: oklch(0.18 0.025 var(--theme-hue) / var(--theme-panel-opacity));
   --card: oklch(0.21 0.024 var(--theme-hue) / var(--theme-panel-opacity));
