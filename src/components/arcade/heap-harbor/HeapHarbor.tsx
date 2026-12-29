@@ -349,7 +349,7 @@ export function HeapHarbor({
         {sharedChallenge && (
           <aside className="heap-harbor-shared" data-testid="heap-harbor-shared-banner">
             <div>
-              <strong>Shared challenge · {sharedChallenge.title}</strong>
+              <strong>Shared challenge · {round.title}</strong>
               <span>Playing in a separate round so your local saved progress stays safe.</span>
             </div>
             <button

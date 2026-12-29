@@ -212,7 +212,10 @@ export function Arcade({ initialChallengeResult, onClearChallenge }: ArcadeProps
             key={heapHarborAttempt}
             title="Heap Harbor"
             onRetry={retryHeapHarbor}
-            onBack={() => setGame(null)}
+            onBack={() => {
+              setGame(null);
+              exitChallenge();
+            }}
           >
             <Suspense
               fallback={
@@ -284,7 +287,10 @@ export function Arcade({ initialChallengeResult, onClearChallenge }: ArcadeProps
                   <button
                     key={id}
                     className="arcade-card"
-                    onClick={() => setGame(id)}
+                    onClick={() => {
+                      if (challengeIssue) dismissChallengeIssue();
+                      setGame(id);
+                    }}
                     style={{ "--accent-game": item.color } as React.CSSProperties}
                   >
                     <img src={"/arcade/" + id + ".webp"} alt="" />
