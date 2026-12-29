@@ -56,7 +56,8 @@ begin
   -- references public.profiles(id). Populate username, display_name, and
   -- avatar_url from auth metadata using the same keys as login initialization.
   -- Leave username null when it would collide so the unique constraint cannot
-  -- abort the repair.
+  -- abort the repair. Each metadata key is trimmed and blank values are treated
+  -- as missing before the fallback, matching login initialization.
   insert into public.profiles (id, username, display_name, avatar_url)
   select
     candidate.id,
@@ -72,13 +73,9 @@ begin
          from skipped_legacy_profile_follows other_skip
          join auth.users other_user on other_user.id = other_skip.target
          where other_skip.target <> candidate.id
-           and nullif(
-             btrim(coalesce(
-               other_user.raw_user_meta_data ->> 'user_name',
-               other_user.raw_user_meta_data ->> 'preferred_username',
-               ''
-             )),
-             ''
+           and coalesce(
+             nullif(btrim(other_user.raw_user_meta_data ->> 'user_name'), ''),
+             nullif(btrim(other_user.raw_user_meta_data ->> 'preferred_username'), '')
            ) = candidate.username
        )
       then candidate.username
@@ -89,24 +86,16 @@ begin
   from (
     select distinct
       u.id,
-      nullif(
-        btrim(coalesce(
-          u.raw_user_meta_data ->> 'user_name',
-          u.raw_user_meta_data ->> 'preferred_username',
-          ''
-        )),
-        ''
+      coalesce(
+        nullif(btrim(u.raw_user_meta_data ->> 'user_name'), ''),
+        nullif(btrim(u.raw_user_meta_data ->> 'preferred_username'), '')
       ) as username,
       coalesce(
         nullif(btrim(coalesce(u.raw_user_meta_data ->> 'full_name', '')), ''),
         nullif(btrim(coalesce(u.raw_user_meta_data ->> 'name', '')), ''),
-        nullif(
-          btrim(coalesce(
-            u.raw_user_meta_data ->> 'user_name',
-            u.raw_user_meta_data ->> 'preferred_username',
-            ''
-          )),
-          ''
+        coalesce(
+          nullif(btrim(u.raw_user_meta_data ->> 'user_name'), ''),
+          nullif(btrim(u.raw_user_meta_data ->> 'preferred_username'), '')
         )
       ) as display_name,
       coalesce(

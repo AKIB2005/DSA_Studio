@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(16);
+select plan(25);
 
 -- Fixture: follower 1 has a profile; card owners 2 (published) and 4 (private)
 -- have no profile row; card owner 3 has a profile; follower 5 has no profile
@@ -24,6 +24,50 @@ insert into auth.users (id, email, raw_user_meta_data) values
     ('00000000-0000-4000-8000-000000000155', 'legacy-follower-no-profile@example.test', '{}'::jsonb),
     ('00000000-0000-4000-8000-000000000156', 'unrelated-account@example.test', '{}'::jsonb),
     ('00000000-0000-4000-8000-000000000157', 'legacy-owner-unfollowed@example.test', '{}'::jsonb);
+
+-- Collision and fallback fixtures. Follower 8 has a profile and follows card
+-- owners 9-13, none of whom has a profile yet: owners 9 and 10 share the
+-- metadata username "dupowner", owner 11 has "CaseOwner" while existing profile
+-- 14 already uses "caseowner", and owners 12 and 13 have a blank "user_name"
+-- with a usable "preferred_username".
+insert into auth.users (id, email, raw_user_meta_data) values
+    ('00000000-0000-4000-8000-000000000258', 'collision-follower@example.test', '{}'::jsonb),
+    ('00000000-0000-4000-8000-000000000259', 'duplicate-owner-one@example.test', '{"user_name":"dupowner"}'::jsonb),
+    (
+        '00000000-0000-4000-8000-000000000260',
+        'duplicate-owner-two@example.test',
+        '{"preferred_username":"dupowner"}'::jsonb
+    ),
+    ('00000000-0000-4000-8000-000000000261', 'case-owner@example.test', '{"user_name":"CaseOwner"}'::jsonb),
+    ('00000000-0000-4000-8000-000000000262', 'existing-case-owner@example.test', '{}'::jsonb),
+    (
+        '00000000-0000-4000-8000-000000000263',
+        'blank-username-owner@example.test',
+        '{"user_name":"   ","preferred_username":"blankfallback"}'::jsonb
+    ),
+    (
+        '00000000-0000-4000-8000-000000000264',
+        'blank-duplicate-owner@example.test',
+        '{"user_name":"","preferred_username":"dupowner"}'::jsonb
+    );
+
+insert into public.profiles (id, username, display_name) values
+    ('00000000-0000-4000-8000-000000000258', 'collisionfollower', 'Collision Follower'),
+    ('00000000-0000-4000-8000-000000000262', 'caseowner', 'Existing Case Owner');
+
+insert into public.studio_cards (owner_id, slug, published, snapshot) values
+    ('00000000-0000-4000-8000-000000000259', '10000000-0000-4000-8000-000000000259', true, '{}'),
+    ('00000000-0000-4000-8000-000000000260', '10000000-0000-4000-8000-000000000260', true, '{}'),
+    ('00000000-0000-4000-8000-000000000261', '10000000-0000-4000-8000-000000000261', true, '{}'),
+    ('00000000-0000-4000-8000-000000000263', '10000000-0000-4000-8000-000000000263', true, '{}'),
+    ('00000000-0000-4000-8000-000000000264', '10000000-0000-4000-8000-000000000264', true, '{}');
+
+insert into public.studio_follows (follower, target) values
+    ('00000000-0000-4000-8000-000000000258', '10000000-0000-4000-8000-000000000259'),
+    ('00000000-0000-4000-8000-000000000258', '10000000-0000-4000-8000-000000000260'),
+    ('00000000-0000-4000-8000-000000000258', '10000000-0000-4000-8000-000000000261'),
+    ('00000000-0000-4000-8000-000000000258', '10000000-0000-4000-8000-000000000263'),
+    ('00000000-0000-4000-8000-000000000258', '10000000-0000-4000-8000-000000000264');
 
 insert into public.profiles (id, username, display_name) values
     ('00000000-0000-4000-8000-000000000151', 'legacyfollower', 'Legacy Follower'),
@@ -190,5 +234,56 @@ select ok(
 );
 
 reset role;
+
+select is(
+    (select count(*) from public.profile_follows where follower = '00000000-0000-4000-8000-000000000258'),
+    5::bigint,
+    'Skipped follows of owners with colliding or blank metadata usernames are restored'
+);
+select is(
+    (select username from public.profiles where id = '00000000-0000-4000-8000-000000000259'),
+    null::text,
+    'A skipped owner whose username is also claimed by another skipped owner gets a null username'
+);
+select is(
+    (select username from public.profiles where id = '00000000-0000-4000-8000-000000000260'),
+    null::text,
+    'The other skipped owner sharing that username also gets a null username'
+);
+select is(
+    (select username from public.profiles where id = '00000000-0000-4000-8000-000000000264'),
+    null::text,
+    'A blank user_name falls back to preferred_username before the duplicate check'
+);
+select is(
+    (select count(*) from public.profiles where username = 'dupowner'),
+    0::bigint,
+    'No profile receives a username claimed by more than one skipped owner'
+);
+select is(
+    (select username from public.profiles where id = '00000000-0000-4000-8000-000000000261'),
+    'CaseOwner',
+    'A skipped owner whose username differs from an existing profile only by case keeps that username'
+);
+select is(
+    (select username from public.profiles where id = '00000000-0000-4000-8000-000000000262'),
+    'caseowner',
+    'The existing profile with the lowercase username is left unchanged'
+);
+select is(
+    (select count(*) from public.profile_handles where profile_id = '00000000-0000-4000-8000-000000000261'),
+    0::bigint,
+    'The case-only collision does not take the public handle of the existing profile'
+);
+select is(
+    (
+        select username || ',' || display_name
+        from public.profiles
+        where id = '00000000-0000-4000-8000-000000000263'
+    ),
+    'blankfallback,blankfallback',
+    'A blank user_name falls back to preferred_username for the username and display name'
+);
+
 select * from finish();
 rollback;
