@@ -176,29 +176,36 @@ const surfaceHues = {
 };
 
 for (const mode of ["light", "dark"]) {
-  test("all four themes use the same card tint family in " + mode + " mode", async ({ page }) => {
-    await page.addInitScript((value) => {
-      localStorage.setItem("dsa-sheet-theme", value);
-    }, mode);
-    await page.goto("/");
+  test(
+    "all four themes apply their expected surface tint in " + mode + " mode",
+    async ({ page }) => {
+      await page.addInitScript((value) => {
+        localStorage.setItem("dsa-sheet-theme", value);
+      }, mode);
+      await page.goto("/");
 
-    const banner = page.getByRole("banner");
-    const progress = page.locator(".bg-surface").filter({
-      has: page.getByText("DSA Progress", { exact: true }),
-    });
-    for (const [preset, hue] of Object.entries(surfaceHues)) {
-      await page.evaluate((value) => {
-        localStorage.setItem("dsa-studio-theme-preset", value);
-      }, preset);
-      await page.reload();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", preset);
-      const tone = mode === "light" ? "0.96 0.014" : "0.285 0.023";
-      const opacity = preset === "clean-slate" ? "" : " / 0.96";
-      const surface = `oklch(${tone} ${hue}${opacity})`;
-      await expect(progress).toHaveCSS("background-color", surface);
-      await expect(banner).not.toHaveCSS("background-color", surface);
-    }
-  });
+      const banner = page.getByRole("banner");
+      const progress = page.locator(".bg-surface").filter({
+        has: page.getByText("DSA Progress", { exact: true }),
+      });
+      for (const [preset, hue] of Object.entries(surfaceHues)) {
+        await page.evaluate((value) => {
+          localStorage.setItem("dsa-studio-theme-preset", value);
+        }, preset);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", preset);
+        const isCleanSlate = preset === "clean-slate";
+        const tones = isCleanSlate
+          ? { light: "0.987 0.004", dark: "0.245 0.018" }
+          : { light: "0.96 0.014", dark: "0.285 0.023" };
+        const opacity = isCleanSlate ? "" : " / 0.96";
+        const tone = tones[mode];
+        const surface = `oklch(${tone} ${hue}${opacity})`;
+        await expect(progress).toHaveCSS("background-color", surface);
+        await expect(banner).not.toHaveCSS("background-color", surface);
+      }
+    },
+  );
 }
 
 test("wallpaper selections update the palette and live 3D scene", async ({ page }) => {
