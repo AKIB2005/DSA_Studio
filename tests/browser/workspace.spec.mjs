@@ -142,6 +142,15 @@ test("workspace and study tools collapse independently", async ({ page }) => {
   await expect(studyToggle).toHaveAttribute("aria-expanded", "false");
   await expect(revision).toBeHidden();
 
+  // Collapsed sections should leave only a small gap between their heading buttons.
+  await expect
+    .poll(async () => {
+      const first = await workspaceToggle.boundingBox();
+      const second = await studyToggle.boundingBox();
+      return first && second ? second.y - first.y - first.height : Infinity;
+    })
+    .toBeLessThanOrEqual(12);
+
   if (!mobile) {
     await page.getByTitle("Collapse sidebar").click();
     await expect(workspaceToggle).toBeHidden();

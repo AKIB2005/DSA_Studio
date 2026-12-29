@@ -114,17 +114,17 @@ function SidebarSection({
   children: ReactNode;
 }) {
   const { state, isMobile } = useSidebar();
-  const iconRail = state === "collapsed" && !isMobile;
+  const expanded = open || (state === "collapsed" && !isMobile);
 
   return (
     <nav aria-label={label}>
-      <Collapsible open={iconRail || open} onOpenChange={onOpenChange}>
-        <SidebarGroup>
+      <Collapsible open={expanded} onOpenChange={onOpenChange}>
+        <SidebarGroup className={expanded ? undefined : "py-0"}>
           <SidebarGroupLabel
             asChild
             className="h-9 w-full cursor-pointer justify-between text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
           >
-            <CollapsibleTrigger className="group/section">
+            <CollapsibleTrigger className="group/section data-[state=closed]:h-8 md:data-[state=closed]:h-7">
               {label}
               <ChevronDown
                 aria-hidden="true"
