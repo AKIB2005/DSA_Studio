@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   BarChart3,
@@ -8,6 +9,7 @@ import {
   LayoutDashboard,
   LibraryBig,
   ClipboardList,
+  ChevronDown,
   Share2,
   Network,
   Sigma,
@@ -55,6 +57,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
 const workspaceLinks = [
@@ -99,7 +102,48 @@ const iconMap: Record<string, LucideIcon> = {
   AppWindow,
 };
 
+function SidebarSection({
+  label,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  const { state, isMobile } = useSidebar();
+  const iconRail = state === "collapsed" && !isMobile;
+
+  return (
+    <nav aria-label={label}>
+      <Collapsible open={iconRail || open} onOpenChange={onOpenChange}>
+        <SidebarGroup>
+          <SidebarGroupLabel
+            asChild
+            className="h-9 w-full cursor-pointer justify-between text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
+          >
+            <CollapsibleTrigger className="group/section">
+              {label}
+              <ChevronDown
+                aria-hidden="true"
+                className="group-aria-expanded/section:rotate-180 motion-safe:transition-transform"
+              />
+            </CollapsibleTrigger>
+          </SidebarGroupLabel>
+          <CollapsibleContent asChild>
+            <SidebarGroupContent>{children}</SidebarGroupContent>
+          </CollapsibleContent>
+        </SidebarGroup>
+      </Collapsible>
+    </nav>
+  );
+}
+
 export function AppSidebar() {
+  const [workspaceOpen, setWorkspaceOpen] = useState(true);
+  const [studyToolsOpen, setStudyToolsOpen] = useState(true);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed" && !isMobile;
@@ -158,45 +202,35 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        <nav aria-label="Workspace">
-          <SidebarGroup>
-            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {workspaceLinks.map(({ to, label, icon: Icon }) => (
-                  <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild isActive={isRouteActive(to)} tooltip={label}>
-                      <Link to={to} onClick={closeMobileSidebar}>
-                        <Icon />
-                        <span className="truncate">{label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </nav>
+        <SidebarSection label="Workspace" open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
+          <SidebarMenu>
+            {workspaceLinks.map(({ to, label, icon: Icon }) => (
+              <SidebarMenuItem key={to}>
+                <SidebarMenuButton asChild isActive={isRouteActive(to)} tooltip={label}>
+                  <Link to={to} onClick={closeMobileSidebar}>
+                    <Icon />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarSection>
 
-        <nav aria-label="Study tools">
-          <SidebarGroup>
-            <SidebarGroupLabel>Study tools</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {studyToolLinks.map(({ to, label, icon: Icon }) => (
-                  <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild isActive={isRouteActive(to)} tooltip={label}>
-                      <Link to={to} onClick={closeMobileSidebar}>
-                        <Icon />
-                        <span className="truncate">{label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </nav>
+        <SidebarSection label="Study tools" open={studyToolsOpen} onOpenChange={setStudyToolsOpen}>
+          <SidebarMenu>
+            {studyToolLinks.map(({ to, label, icon: Icon }) => (
+              <SidebarMenuItem key={to}>
+                <SidebarMenuButton asChild isActive={isRouteActive(to)} tooltip={label}>
+                  <Link to={to} onClick={closeMobileSidebar}>
+                    <Icon />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarSection>
 
         <nav aria-label="Topics">
           <SidebarGroup>

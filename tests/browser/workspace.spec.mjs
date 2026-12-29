@@ -117,6 +117,48 @@ test("workspace navigation lives in the sidebar and Go Pro stays in the header",
   );
 });
 
+test("workspace and study tools collapse independently", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Weekly goal" })).toBeVisible();
+  const mobile = page.viewportSize().width < 768;
+  if (mobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();
+
+  const workspace = page.getByRole("navigation", { name: "Workspace", exact: true });
+  const studyTools = page.getByRole("navigation", { name: "Study tools", exact: true });
+  const workspaceToggle = workspace.getByRole("button", { name: "Workspace" });
+  const studyToggle = studyTools.getByRole("button", { name: "Study tools" });
+  const dashboard = workspace.getByRole("link", { name: "Dashboard" });
+  const revision = studyTools.getByRole("link", { name: "Revision" });
+
+  await expect(workspaceToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(studyToggle).toHaveAttribute("aria-expanded", "true");
+
+  await workspaceToggle.press("Enter");
+  await expect(workspaceToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(dashboard).toBeHidden();
+  await expect(revision).toBeVisible();
+
+  await studyToggle.click();
+  await expect(studyToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(revision).toBeHidden();
+
+  if (!mobile) {
+    await page.getByTitle("Collapse sidebar").click();
+    await expect(workspaceToggle).toBeHidden();
+    await expect(dashboard).toBeVisible();
+    await expect(revision).toBeVisible();
+    await page.getByTitle("Expand sidebar").click();
+    await expect(dashboard).toBeHidden();
+    await expect(revision).toBeHidden();
+  }
+
+  await workspaceToggle.click();
+  await expect(dashboard).toBeVisible();
+  await expect(revision).toBeHidden();
+  await studyToggle.click();
+  await expect(revision).toBeVisible();
+});
+
 const surfaceHues = {
   "clean-slate": 242,
   "cozy-room": 13,
