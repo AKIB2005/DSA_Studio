@@ -170,9 +170,9 @@ test("workspace and study tools collapse independently", async ({ page }) => {
 
 const surfaceHues = {
   "clean-slate": null,
-  "cozy-room": 13,
-  "greenhouse-studio": 180,
-  "mountain-observatory": 280,
+  "cozy-room": 32,
+  "greenhouse-studio": 152,
+  "mountain-observatory": 258,
 };
 
 for (const mode of ["light", "dark"]) {
@@ -207,7 +207,7 @@ for (const mode of ["light", "dark"]) {
         await page.reload();
         await expect(page.locator("html")).toHaveAttribute("data-theme", preset);
         const isCleanSlate = preset === "clean-slate";
-        const tone = mode === "dark" ? "0.285 0.023" : "0.96 0.014";
+        const tone = mode === "dark" ? "0.245 0.017" : "0.975 0.01";
         const surface = isCleanSlate ? cleanSlateSurface : `oklch(${tone} ${hue} / 0.96)`;
         await expect(progress).toHaveCSS("background-color", surface);
         await expect(banner).not.toHaveCSS("background-color", surface);
@@ -237,10 +237,31 @@ for (const mode of ["light", "dark"]) {
         }
       }
 
-      await page.getByRole("button", { name: "Open theme library" }).click();
+      const themeTrigger = page.getByRole("button", { name: "Open theme library" });
+      await themeTrigger.click();
+      const library = page.getByRole("dialog", { name: "Theme Library" });
       const preview = page.locator(".clean-slate-preview");
       await expect(preview).toHaveCSS("background-color", cleanSlateCanvas);
       await expect.poll(() => readStripe(preview)).toEqual(palette);
+      const modeControls = library.getByRole("group", { name: "Color mode" });
+      const nextMode = modeControls.getByRole("button", {
+        name: mode === "dark" ? "Light" : "Dark",
+      });
+      await expect(nextMode).toHaveAttribute("aria-pressed", "false");
+      await nextMode.click();
+      await expect(nextMode).toHaveAttribute("aria-pressed", "true");
+      await expect(preview).toHaveCSS(
+        "background-color",
+        mode === "dark" ? "rgb(255, 255, 255)" : "rgb(0, 0, 0)",
+      );
+      await expect(
+        library.locator(
+          `img[src$="/mountain-observatory/thumb-${mode === "dark" ? "day" : "night"}.webp"]`,
+        ),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(library).toBeHidden();
+      await expect(themeTrigger).toBeFocused();
     },
   );
 }
