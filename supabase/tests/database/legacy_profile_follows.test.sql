@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(28);
+select plan(39);
 
 -- Fixture: follower 1 has a profile; card owners 2 (published) and 4 (private)
 -- have no profile row; card owner 3 has a profile; follower 5 has no profile
@@ -187,12 +187,12 @@ select ok(
     'A demonstrably skipped follow of a published card is restored'
 );
 select ok(
-    exists (
+    not exists (
         select from public.profile_follows
         where follower = '00000000-0000-4000-8000-000000000151'
           and target = '00000000-0000-4000-8000-000000000154'
     ),
-    'A demonstrably skipped follow of a private card is restored'
+    'A skipped follow of a private-only card owner is left unrestored'
 );
 select ok(
     exists (
@@ -216,7 +216,7 @@ select is(
         from public.profile_follows
         where follower::text like '00000000-0000-4000-8000-00000000015%'
     ),
-    4::bigint,
+    3::bigint,
     'Running the repair twice restores skipped follows without duplicating rows'
 );
 select is(
@@ -229,13 +229,14 @@ select is(
     'A backfilled owner profile copies login metadata instead of an id-only row'
 );
 select is(
-    (
-        select username || ',' || display_name || ',' || avatar_url
-        from public.profiles
-        where id = '00000000-0000-4000-8000-000000000154'
-    ),
-    'privateowner,Private Owner,https://example.test/private.png',
-    'A private-card owner profile copies the alternate metadata keys'
+    (select count(*) from public.profiles where id = '00000000-0000-4000-8000-000000000154'),
+    0::bigint,
+    'A private-only legacy card owner does not receive a public profile'
+);
+select is(
+    (select count(*) from public.profile_handles where profile_id = '00000000-0000-4000-8000-000000000154'),
+    0::bigint,
+    'A private-only legacy card owner does not receive a public handle'
 );
 select is(
     (select display_name from public.profiles where id = '00000000-0000-4000-8000-000000000153'),
@@ -261,7 +262,7 @@ select is(
         '00000000-0000-4000-8000-000000000152',
         '00000000-0000-4000-8000-000000000153',
         '00000000-0000-4000-8000-000000000154')),
-    3::bigint,
+    2::bigint,
     'The follower sees restored and previously copied profiles in followed_profiles()'
 );
 select ok(
@@ -345,6 +346,65 @@ select is(
     'caseowner',
     'The existing profile keeps its username after an exact collision'
 );
+
+-- Signed-out visibility: the anonymous profile route and the public card
+-- reader must not expose a private-only legacy owner, while a backfilled
+-- published-card owner stays reachable.
+reset role;
+set local role anon;
+
+select is(
+    (select count(*) from public.resolve_public_profile_route('00000000-0000-4000-8000-000000000154')),
+    0::bigint,
+    'Anonymous visitors cannot resolve a private-only legacy owner by UUID'
+);
+select is(
+    (select count(*) from public.resolve_public_profile_route('privateowner')),
+    0::bigint,
+    'Anonymous visitors cannot resolve a private-only legacy owner by username'
+);
+select is(
+    (select count(*) from public.resolve_public_profile_route('10000000-0000-4000-8000-000000000154')),
+    0::bigint,
+    'Anonymous visitors cannot resolve a private-only legacy owner by card slug'
+);
+select is(
+    (select count(*) from public.read_profile_page('00000000-0000-4000-8000-000000000154')),
+    0::bigint,
+    'Anonymous visitors cannot read the profile page of a private-only legacy owner'
+);
+select is(
+    (select count(*) from public.read_studio_card('10000000-0000-4000-8000-000000000154')),
+    0::bigint,
+    'Anonymous visitors cannot read the private legacy card'
+);
+select is(
+    (select count(*) from public.read_studio_card_by_identifier('10000000-0000-4000-8000-000000000154')),
+    0::bigint,
+    'Anonymous visitors cannot read the private legacy card by identifier'
+);
+select is(
+    (select profile_id from public.resolve_public_profile_route('00000000-0000-4000-8000-000000000152')),
+    '00000000-0000-4000-8000-000000000152'::uuid,
+    'Anonymous visitors can resolve a backfilled published-card owner by UUID'
+);
+select is(
+    (select profile_id from public.resolve_public_profile_route('skippedowner')),
+    '00000000-0000-4000-8000-000000000152'::uuid,
+    'Anonymous visitors can resolve a backfilled published-card owner by username'
+);
+select is(
+    (select display_name from public.read_profile_page('00000000-0000-4000-8000-000000000152')),
+    'Skipped Owner',
+    'Anonymous visitors can read the profile page of a backfilled published-card owner'
+);
+select is(
+    (select slug::text from public.read_studio_card_by_identifier('10000000-0000-4000-8000-000000000152')),
+    '10000000-0000-4000-8000-000000000152',
+    'Anonymous visitors can read the published legacy card'
+);
+
+reset role;
 
 select * from finish();
 rollback;

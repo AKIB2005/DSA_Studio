@@ -25,10 +25,22 @@
 --   4. fails loudly if any recorded skipped pair is still missing.
 -- Followers and unrelated accounts do not receive new profile rows. Re-running
 -- the migration is a no-op once those owners have profiles.
+--
+-- Visibility policy for legacy private-card owners:
+-- resolve_public_profile_route returns any public.profiles row by UUID, and by
+-- the handle assigned on insert, so creating a profile makes that account's
+-- identity and profile activity readable by signed-out visitors. An owner whose
+-- card was never published has no public presence today, so the repair does not
+-- create a profile for an owner who has no published card. Only skipped owners
+-- with at least one published card get a profile and have their skipped follows
+-- restored. Skipped follows of private-only owners stay in studio_follows and
+-- are counted in a notice so they can be reconciled manually.
 
 do $$
 declare
   skipped_count bigint;
+  private_only_owner_count bigint;
+  private_only_follow_count bigint;
   missing_count bigint;
   unresolved_count bigint;
   candidate record;
@@ -52,6 +64,13 @@ begin
       select 1
       from public.profiles p
       where p.id = c.owner_id
+    )
+    -- Only owners with a published card already have a public presence.
+    and exists (
+      select 1
+      from public.studio_cards published_card
+      where published_card.owner_id = c.owner_id
+        and published_card.published
     );
 
   -- Owners of skipped follows need a profile because profile_follows.target
@@ -176,4 +195,33 @@ begin
   raise notice
     'legacy follow repair: % missing legacy follows target an owner who now has a profile and were left unchanged for reconciliation (includes intentional unfollows)',
     unresolved_count;
+
+  -- Skipped follows whose target owner has no profile and no published card
+  -- are deliberately not restored, so the repair does not publish a profile
+  -- for an owner whose card was never public.
+  select count(distinct c.owner_id), count(*)
+    into private_only_owner_count, private_only_follow_count
+  from (
+    select distinct f.follower, c.owner_id
+    from public.studio_follows f
+    join public.studio_cards c on c.slug = f.target
+    join auth.users owner_account on owner_account.id = c.owner_id
+    join auth.users follower_account on follower_account.id = f.follower
+    where f.follower <> c.owner_id
+      and not exists (
+        select 1
+        from public.profiles p
+        where p.id = c.owner_id
+      )
+      and not exists (
+        select 1
+        from public.studio_cards published_card
+        where published_card.owner_id = c.owner_id
+          and published_card.published
+      )
+  ) c;
+
+  raise notice
+    'legacy follow repair: % skipped legacy follows of % private-only owners without a profile were left unchanged so those owners stay private',
+    private_only_follow_count, private_only_owner_count;
 end $$;
