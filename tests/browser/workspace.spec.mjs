@@ -187,7 +187,14 @@ for (const mode of ["light", "dark"]) {
       const banner = page.getByRole("banner");
       const backdrop = page.locator(".workspace-backdrop");
       const cleanSlateCanvas = mode === "dark" ? "rgb(23, 25, 22)" : "rgb(248, 246, 239)";
-      const cleanSlateGradient = /^radial-gradient.*radial-gradient.*radial-gradient/;
+      const palette =
+        mode === "dark"
+          ? ["rgb(180, 204, 164)", "rgb(215, 173, 112)", "rgb(219, 157, 144)"]
+          : ["rgb(53, 94, 67)", "rgb(138, 91, 36)", "rgb(155, 86, 74)"];
+      const readStripe = (locator) =>
+        locator.evaluate((element) => [
+          ...new Set(getComputedStyle(element).backgroundImage.match(/rgb\([^)]+\)/g)),
+        ]);
       const progress = page.locator(".bg-surface").filter({
         has: page.getByText("DSA Progress", { exact: true }),
       });
@@ -206,18 +213,35 @@ for (const mode of ["light", "dark"]) {
         const surface = `oklch(${tone} ${hue}${opacity})`;
         await expect(progress).toHaveCSS("background-color", surface);
         await expect(banner).not.toHaveCSS("background-color", surface);
+        await expect(backdrop).toHaveCSS("background-image", "none");
         if (isCleanSlate) {
           await expect(backdrop).toHaveCSS("background-color", cleanSlateCanvas);
-          await expect(backdrop).toHaveCSS("background-image", cleanSlateGradient);
+          await expect.poll(() => readStripe(banner)).toEqual(palette);
+          const panels = page.locator(".studio-accent-panel");
+          await expect(panels).toHaveCount(3);
+          for (const [index, color] of palette.entries()) {
+            await expect(panels.nth(index)).toHaveCSS("border-inline-start-color", color);
+          }
+          const mobile = page.viewportSize().width < 768;
+          if (mobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();
+          for (const [index, name] of ["Workspace", "Study tools", "Topics"].entries()) {
+            const icon = page
+              .getByRole("navigation", { name, exact: true })
+              .getByRole("link")
+              .first()
+              .locator("svg");
+            await expect(icon).toHaveCSS("color", palette[index]);
+          }
+          if (mobile) await page.getByRole("button", { name: "Close sidebar" }).click();
         } else {
-          await expect(backdrop).toHaveCSS("background-image", "none");
+          await expect(banner).toHaveCSS("background-image", "none");
         }
       }
 
       await page.getByRole("button", { name: "Open theme library" }).click();
       const preview = page.locator(".clean-slate-preview");
       await expect(preview).toHaveCSS("background-color", cleanSlateCanvas);
-      await expect(preview).toHaveCSS("background-image", cleanSlateGradient);
+      await expect.poll(() => readStripe(preview)).toEqual(palette);
     },
   );
 }

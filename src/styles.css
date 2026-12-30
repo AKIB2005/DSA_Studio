@@ -244,16 +244,22 @@
 /* Clean Slate uses muted forest, amber, and clay from the Studio mark. */
 :is(html[data-theme="clean-slate"], .clean-slate-preview) {
   --clean-slate-canvas: #f8f6ef;
-  --backdrop-amber: #d9aa5b33;
-  --backdrop-forest: #85a16b38;
-  --backdrop-clay: #cc786728;
+  --studio-forest: #355e43;
+  --studio-amber: #8a5b24;
+  --studio-clay: #9b564a;
+  --studio-stripe: linear-gradient(
+    to right,
+    var(--studio-forest) 0 33.333%,
+    var(--studio-amber) 33.333% 66.667%,
+    var(--studio-clay) 66.667% 100%
+  );
 }
 
 :is(html.dark[data-theme="clean-slate"], .dark .clean-slate-preview) {
   --clean-slate-canvas: #171916;
-  --backdrop-amber: #a16f3a38;
-  --backdrop-forest: #59794f44;
-  --backdrop-clay: #934e4340;
+  --studio-forest: #b4cca4;
+  --studio-amber: #d7ad70;
+  --studio-clay: #db9d90;
 }
 
 html[data-theme="clean-slate"] {
@@ -264,7 +270,7 @@ html[data-theme="clean-slate"] {
   --hover: #ebece2;
   --card: #fffdf8;
   --popover: #fffdf9;
-  --primary: #355e43;
+  --primary: var(--studio-forest);
   --primary-foreground: #fffdf8;
   --primary-soft: #e9efe2;
   --secondary: #f0e7d7;
@@ -297,7 +303,6 @@ html.dark[data-theme="clean-slate"] {
   --hover: #30332b;
   --card: #242620;
   --popover: #292a23;
-  --primary: #b4cca4;
   --primary-foreground: #202a1e;
   --primary-soft: #2d3b2a;
   --secondary: #3a3024;
@@ -310,13 +315,39 @@ html.dark[data-theme="clean-slate"] {
   --sidebar: #20241e;
 }
 
-.clean-slate-preview,
-html[data-theme="clean-slate"][data-theme-artwork="false"] .workspace-backdrop {
+.clean-slate-preview {
   background-color: var(--clean-slate-canvas);
-  background-image:
-    radial-gradient(ellipse at 14% 0%, var(--backdrop-amber), transparent 57%),
-    radial-gradient(ellipse at 92% 18%, var(--backdrop-forest), transparent 60%),
-    radial-gradient(ellipse at 64% 100%, var(--backdrop-clay), transparent 57%);
+  background-image: var(--studio-stripe);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 100% 0.25rem;
+}
+
+html[data-theme="clean-slate"] .workspace-header {
+  background-image: var(--studio-stripe);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 4.5rem 2px;
+}
+
+html[data-theme="clean-slate"] [data-studio-accent="forest"] {
+  --studio-accent: var(--studio-forest);
+}
+
+html[data-theme="clean-slate"] [data-studio-accent="amber"] {
+  --studio-accent: var(--studio-amber);
+}
+
+html[data-theme="clean-slate"] [data-studio-accent="clay"] {
+  --studio-accent: var(--studio-clay);
+}
+
+html[data-theme="clean-slate"] nav[data-studio-accent] [data-sidebar="menu-button"] > svg {
+  color: var(--studio-accent);
+}
+
+html[data-theme="clean-slate"] .studio-accent-panel[data-studio-accent] {
+  border-inline-start: 3px solid var(--studio-accent);
 }
 
 /* Copper Canyon */
