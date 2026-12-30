@@ -60,14 +60,35 @@ function LeaderboardPage() {
   });
 
   const viewerRowRef = useRef<HTMLLIElement | null>(null);
+  const pendingViewerFocus = useRef<{
+    fromFilter: typeof filter;
+    fromPage: number;
+    filter: typeof filter;
+    page: number;
+  } | null>(null);
   const [shouldFocusViewer, setShouldFocusViewer] = useState(false);
 
   useEffect(() => {
-    if (shouldFocusViewer && board.data?.entries.some((entry) => entry.isYou)) {
+    const pending = pendingViewerFocus.current;
+
+    if (!pending) return;
+
+    const isOnDestination = pending.filter === filter && pending.page === page;
+    const isOnStartingPage = pending.fromFilter === filter && pending.fromPage === page;
+
+    if (!isOnDestination && !isOnStartingPage) {
+      pendingViewerFocus.current = null;
+      setShouldFocusViewer(false);
+      return;
+    }
+
+    if (isOnDestination && board.data?.entries.some((entry) => entry.isYou)) {
       viewerRowRef.current?.focus();
+      pendingViewerFocus.current = null;
       setShouldFocusViewer(false);
     }
-  }, [shouldFocusViewer, board.data]);
+  }, [shouldFocusViewer, board.data, filter, page]);
+
   const pages = Math.max(1, Math.ceil((board.data?.total ?? 0) / leaderboardPageSize));
   return (
     <AppShell title="Community leaderboard">
@@ -144,7 +165,19 @@ function LeaderboardPage() {
             {online && board.data?.viewerRank != null && (
               <Button asChild size="sm" variant="outline">
                 <Link
-                  onClick={() => setShouldFocusViewer(true)}
+                  onClick={() => {
+                    const viewerRank = board.data?.viewerRank;
+
+                    if (viewerRank == null) return;
+
+                    pendingViewerFocus.current = {
+                      fromFilter: filter,
+                      fromPage: page,
+                      filter,
+                      page: Math.ceil(viewerRank / leaderboardPageSize),
+                    };
+                    setShouldFocusViewer(true);
+                  }}
                   to="/leaderboard"
                   search={{
                     filter,
