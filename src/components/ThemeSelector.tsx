@@ -262,7 +262,7 @@ export function ThemeSelector() {
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-200 to-slate-400 dark:from-slate-800 dark:to-slate-950 p-2">
+                        <div className="clean-slate-preview flex h-full w-full items-center justify-center p-2">
                           <div className="h-6 w-full rounded border border-white/20 bg-white/40 dark:border-white/10 dark:bg-white/5" />
                         </div>
                       )}

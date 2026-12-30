@@ -10,7 +10,7 @@ export function ThemeBackground() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[var(--canvas)] select-none"
+      className="workspace-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[var(--canvas)] select-none"
     >
       {artworkSrc && (
         <>

@@ -106,11 +106,11 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: "clean-slate",
     name: "Clean Slate",
     tagline: "Minimalist Focus",
-    description: "Classic distraction-free dark and light surfaces without illustration.",
+    description: "Soft forest, amber, and clay accents on light and dark surfaces.",
     hasArtwork: false,
     accentColor: {
-      light: "#4F46E5",
-      dark: "#6366F1",
+      light: "#355E43",
+      dark: "#B4CCA4",
     },
   },
 ];

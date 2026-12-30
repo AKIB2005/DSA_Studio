@@ -169,7 +169,7 @@ test("workspace and study tools collapse independently", async ({ page }) => {
 });
 
 const surfaceHues = {
-  "clean-slate": 242,
+  "clean-slate": 130,
   "cozy-room": 13,
   "greenhouse-studio": 180,
   "mountain-observatory": 280,
@@ -185,6 +185,9 @@ for (const mode of ["light", "dark"]) {
       await page.goto("/");
 
       const banner = page.getByRole("banner");
+      const backdrop = page.locator(".workspace-backdrop");
+      const cleanSlateCanvas = mode === "dark" ? "rgb(23, 25, 22)" : "rgb(248, 246, 239)";
+      const cleanSlateGradient = /^radial-gradient.*radial-gradient.*radial-gradient/;
       const progress = page.locator(".bg-surface").filter({
         has: page.getByText("DSA Progress", { exact: true }),
       });
@@ -196,14 +199,25 @@ for (const mode of ["light", "dark"]) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", preset);
         const isCleanSlate = preset === "clean-slate";
         const tones = isCleanSlate
-          ? { light: "0.987 0.004", dark: "0.245 0.018" }
+          ? { light: "0.98 0.012", dark: "0.254 0.015" }
           : { light: "0.96 0.014", dark: "0.285 0.023" };
         const opacity = isCleanSlate ? "" : " / 0.96";
         const tone = tones[mode];
         const surface = `oklch(${tone} ${hue}${opacity})`;
         await expect(progress).toHaveCSS("background-color", surface);
         await expect(banner).not.toHaveCSS("background-color", surface);
+        if (isCleanSlate) {
+          await expect(backdrop).toHaveCSS("background-color", cleanSlateCanvas);
+          await expect(backdrop).toHaveCSS("background-image", cleanSlateGradient);
+        } else {
+          await expect(backdrop).toHaveCSS("background-image", "none");
+        }
       }
+
+      await page.getByRole("button", { name: "Open theme library" }).click();
+      const preview = page.locator(".clean-slate-preview");
+      await expect(preview).toHaveCSS("background-color", cleanSlateCanvas);
+      await expect(preview).toHaveCSS("background-image", cleanSlateGradient);
     },
   );
 }

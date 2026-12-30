@@ -241,6 +241,84 @@
 
 /* Dynamic Theme Presets & Accents */
 
+/* Clean Slate uses muted forest, amber, and clay from the Studio mark. */
+:is(html[data-theme="clean-slate"], .clean-slate-preview) {
+  --clean-slate-canvas: #f8f6ef;
+  --backdrop-amber: #d9aa5b33;
+  --backdrop-forest: #85a16b38;
+  --backdrop-clay: #cc786728;
+}
+
+:is(html.dark[data-theme="clean-slate"], .dark .clean-slate-preview) {
+  --clean-slate-canvas: #171916;
+  --backdrop-amber: #a16f3a38;
+  --backdrop-forest: #59794f44;
+  --backdrop-clay: #934e4340;
+}
+
+html[data-theme="clean-slate"] {
+  --canvas: var(--clean-slate-canvas);
+  --background: #fbf9f4;
+  --foreground: #282b26;
+  --surface: oklch(0.98 0.012 130 / var(--theme-panel-opacity));
+  --hover: #ebece2;
+  --card: #fffdf8;
+  --popover: #fffdf9;
+  --primary: #355e43;
+  --primary-foreground: #fffdf8;
+  --primary-soft: #e9efe2;
+  --secondary: #f0e7d7;
+  --secondary-foreground: #483c30;
+  --muted: #eeece3;
+  --muted-foreground: #565b50;
+  --accent: var(--primary-soft);
+  --accent-foreground: #2b4934;
+  --border: #dad9ca;
+  --sidebar: #f2f3e9;
+  --sidebar-accent-foreground: var(--accent-foreground);
+
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --destructive-foreground: var(--primary-foreground);
+  --input: var(--border);
+  --ring: var(--primary);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+html.dark[data-theme="clean-slate"] {
+  --background: #1e201b;
+  --foreground: #f3f0e7;
+  --surface: oklch(0.254 0.015 130 / var(--theme-panel-opacity));
+  --hover: #30332b;
+  --card: #242620;
+  --popover: #292a23;
+  --primary: #b4cca4;
+  --primary-foreground: #202a1e;
+  --primary-soft: #2d3b2a;
+  --secondary: #3a3024;
+  --secondary-foreground: #eee1cf;
+  --muted: #2c2e26;
+  --muted-foreground: #b6b6a8;
+  --accent-foreground: #d4e4c9;
+  --destructive-foreground: #201713;
+  --border: #43463a;
+  --sidebar: #20241e;
+}
+
+.clean-slate-preview,
+html[data-theme="clean-slate"][data-theme-artwork="false"] .workspace-backdrop {
+  background-color: var(--clean-slate-canvas);
+  background-image:
+    radial-gradient(ellipse at 14% 0%, var(--backdrop-amber), transparent 57%),
+    radial-gradient(ellipse at 92% 18%, var(--backdrop-forest), transparent 60%),
+    radial-gradient(ellipse at 64% 100%, var(--backdrop-clay), transparent 57%);
+}
+
 /* Copper Canyon */
 html[data-theme="cozy-room"],
 [data-theme="cozy-room"] {
