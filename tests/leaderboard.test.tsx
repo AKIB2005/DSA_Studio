@@ -33,6 +33,7 @@ vi.mock("@tanstack/react-router", () => ({
       onClick={(event) => {
         event.preventDefault();
         onClick?.(event);
+        if (search) Object.assign(mocks.search, search);
       }}
     >
       {children}
@@ -105,11 +106,13 @@ function renderLeaderboard() {
 
   const Page = Route.options.component!;
 
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <Page />
     </QueryClientProvider>,
   );
+
+  return { ...result, client };
 }
 
 beforeEach(() => {
@@ -177,10 +180,42 @@ describe("community leaderboard", () => {
     expect(row).not.toBeNull();
     expect(document.activeElement).not.toBe(row);
 
-    fireEvent.click(screen.getByRole("link", { name: "Find my rank" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Find my rank" }));
 
     await waitFor(() => {
       expect(document.activeElement).toBe(row);
     });
+  });
+  it("does not focus the viewer after a later refresh without a new activation", async () => {
+    mocks.search.page = 1;
+
+    mocks.getBoard
+      .mockResolvedValueOnce(makeBoard([makeEntry(1, "101", 100, false)], 26))
+      .mockResolvedValueOnce(makeBoard([], 25))
+      .mockResolvedValueOnce(makeBoard([makeEntry(26, "202", 100, true)], 26));
+
+    const { client } = renderLeaderboard();
+
+    fireEvent.click(await screen.findByRole("link", { name: "Find my rank" }));
+
+    await waitFor(() => {
+      expect(mocks.getBoard).toHaveBeenCalledTimes(2);
+    });
+
+    await waitFor(() => {
+      expect(
+        client.getQueryState(["community-leaderboard", "studio-user", "all", 2])?.fetchStatus,
+      ).toBe("idle");
+    });
+
+    await client.invalidateQueries({
+      queryKey: ["community-leaderboard", "studio-user", "all", 2],
+    });
+
+    const viewerRow = await screen.findByText("user-202");
+    const row = viewerRow.closest("li");
+
+    expect(row).not.toBeNull();
+    expect(document.activeElement).not.toBe(row);
   });
 });

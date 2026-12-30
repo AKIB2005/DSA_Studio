@@ -82,12 +82,15 @@ function LeaderboardPage() {
       return;
     }
 
-    if (isOnDestination && board.data?.entries.some((entry) => entry.isYou)) {
-      viewerRowRef.current?.focus();
+    if (isOnDestination && !board.isFetching) {
+      if (board.data?.entries.some((entry) => entry.isYou)) {
+        viewerRowRef.current?.focus();
+      }
+
       pendingViewerFocus.current = null;
       setShouldFocusViewer(false);
     }
-  }, [shouldFocusViewer, board.data, filter, page]);
+  }, [shouldFocusViewer, board.data, board.isFetching, filter, page]);
 
   const pages = Math.max(1, Math.ceil((board.data?.total ?? 0) / leaderboardPageSize));
   return (
