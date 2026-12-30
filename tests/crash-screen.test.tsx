@@ -201,6 +201,42 @@ describe("while a retry is running", () => {
   });
 });
 
+describe("a retry that throws", () => {
+  const throwingRetry = async () => {
+    const router = renderAt("/render");
+    await heading();
+    vi.spyOn(router, "invalidate").mockRejectedValueOnce(new Error("invalidate failed"));
+    return router;
+  };
+
+  it("offers a reload, then forgets the retry once some time has passed", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const router = await throwingRetry();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    const reload = await screen.findByRole<HTMLButtonElement>("button", { name: "Reload page" });
+    expect(reload.disabled).toBe(false);
+
+    now += 31_000;
+    await router.navigate({ href: "/loader" });
+    await router.navigate({ href: "/render" });
+
+    const again = await screen.findByRole<HTMLButtonElement>("button", { name: "Try again" });
+    expect(again.disabled).toBe(false);
+  });
+
+  it("shows the page if it works again", async () => {
+    await throwingRetry();
+
+    broken = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Render page works")).toBeTruthy();
+  });
+});
+
 describe("what the crash screen leaves out", () => {
   it("shows no error message and keeps private link tokens out of support links", async () => {
     renderAt("/s/private-share-token");

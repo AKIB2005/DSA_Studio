@@ -125,7 +125,11 @@ export function RootErrorScreen({ error, reset }: { error: unknown; reset: () =>
     // The window starts when the retry ends, however long that takes.
     const attempt = { href, until: Infinity };
     lastRetry.set(router, attempt);
-    await router.invalidate();
+    try {
+      await router.invalidate();
+    } catch (failure) {
+      console.error(failure);
+    }
     attempt.until = Date.now() + RETRY_WINDOW_MS;
     reset();
     // Only matters if this screen is still here, which means the retry failed.
