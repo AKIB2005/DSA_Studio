@@ -165,7 +165,17 @@ function LeaderboardPage() {
             {online && board.data?.viewerRank != null && (
               <Button asChild size="sm" variant="outline">
                 <Link
-                  onClick={() => {
+                  onClick={(event) => {
+                    if (
+                      event.button !== 0 ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    ) {
+                      return;
+                    }
+
                     const viewerRank = board.data?.viewerRank;
 
                     if (viewerRank == null) return;
@@ -176,6 +186,7 @@ function LeaderboardPage() {
                       filter,
                       page: Math.ceil(viewerRank / leaderboardPageSize),
                     };
+
                     setShouldFocusViewer(true);
                   }}
                   to="/leaderboard"
