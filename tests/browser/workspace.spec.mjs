@@ -169,7 +169,7 @@ test("workspace and study tools collapse independently", async ({ page }) => {
 });
 
 const surfaceHues = {
-  "clean-slate": 130,
+  "clean-slate": null,
   "cozy-room": 13,
   "greenhouse-studio": 180,
   "mountain-observatory": 280,
@@ -186,11 +186,13 @@ for (const mode of ["light", "dark"]) {
 
       const banner = page.getByRole("banner");
       const backdrop = page.locator(".workspace-backdrop");
-      const cleanSlateCanvas = mode === "dark" ? "rgb(23, 25, 22)" : "rgb(248, 246, 239)";
+      const cleanSlateCanvas = mode === "dark" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)";
+      const cleanSlateSurface = mode === "dark" ? "rgb(17, 17, 17)" : "rgb(248, 248, 248)";
+      const cleanSlateCard = mode === "dark" ? "rgb(13, 13, 13)" : "rgb(255, 255, 255)";
       const palette =
         mode === "dark"
-          ? ["rgb(180, 204, 164)", "rgb(215, 173, 112)", "rgb(219, 157, 144)"]
-          : ["rgb(53, 94, 67)", "rgb(138, 91, 36)", "rgb(155, 86, 74)"];
+          ? ["rgb(167, 214, 176)", "rgb(237, 193, 131)", "rgb(240, 173, 161)"]
+          : ["rgb(65, 106, 77)", "rgb(144, 94, 45)", "rgb(156, 87, 75)"];
       const readStripe = (locator) =>
         locator.evaluate((element) => [
           ...new Set(getComputedStyle(element).backgroundImage.match(/rgb\([^)]+\)/g)),
@@ -205,17 +207,14 @@ for (const mode of ["light", "dark"]) {
         await page.reload();
         await expect(page.locator("html")).toHaveAttribute("data-theme", preset);
         const isCleanSlate = preset === "clean-slate";
-        const tones = isCleanSlate
-          ? { light: "0.98 0.012", dark: "0.254 0.015" }
-          : { light: "0.96 0.014", dark: "0.285 0.023" };
-        const opacity = isCleanSlate ? "" : " / 0.96";
-        const tone = tones[mode];
-        const surface = `oklch(${tone} ${hue}${opacity})`;
+        const tone = mode === "dark" ? "0.285 0.023" : "0.96 0.014";
+        const surface = isCleanSlate ? cleanSlateSurface : `oklch(${tone} ${hue} / 0.96)`;
         await expect(progress).toHaveCSS("background-color", surface);
         await expect(banner).not.toHaveCSS("background-color", surface);
         await expect(backdrop).toHaveCSS("background-image", "none");
         if (isCleanSlate) {
           await expect(backdrop).toHaveCSS("background-color", cleanSlateCanvas);
+          await expect(banner).toHaveCSS("background-color", cleanSlateCard);
           await expect.poll(() => readStripe(banner)).toEqual(palette);
           const panels = page.locator(".studio-accent-panel");
           await expect(panels).toHaveCount(3);
