@@ -20,7 +20,7 @@ export function ThemeBackground() {
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-white/10 dark:bg-black/25" />
+          <div className="workspace-artwork-veil absolute inset-0" />
         </>
       )}
     </div>
