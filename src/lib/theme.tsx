@@ -22,7 +22,7 @@ const STORAGE_KEY_ARTWORK = "dsa-studio-theme-artwork";
 export type ThemeMode = "light" | "dark";
 export type Theme = ThemeMode; // backward compatibility
 export type ThemePresetId =
-  "cozy-room" | "greenhouse-studio" | "mountain-observatory" | "clean-slate";
+  "cozy-room" | "greenhouse-studio" | "mountain-observatory" | "christmas" | "clean-slate";
 
 export interface ThemePreset {
   id: ThemePresetId;
@@ -100,6 +100,26 @@ export const THEME_PRESETS: ThemePreset[] = [
     thumb: {
       light: "/themes/mountain-observatory/thumb-day.webp",
       dark: "/themes/mountain-observatory/thumb-night.webp",
+    },
+  },
+  {
+    id: "christmas",
+    name: "Christmas",
+    tagline: "A Little Winter Magic",
+    description:
+      "Escape into a magical Christmas wonderland, with glowing festive lights and beautiful snowy scenery.",
+    hasArtwork: true,
+    accentColor: {
+      light: "#47765C",
+      dark: "#D5B36A",
+    },
+    background: {
+      light: "/themes/christmas/day.webp",
+      dark: "/themes/christmas/night.webp",
+    },
+    thumb: {
+      light: "/themes/christmas/thumb-day.webp",
+      dark: "/themes/christmas/thumb-night.webp",
     },
   },
   {

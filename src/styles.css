@@ -334,10 +334,46 @@ html[data-theme="mountain-observatory"].dark,
   --attention-foreground: oklch(0.91 0.07 60);
 }
 
+/* Christmas */
+html[data-theme="christmas"],
+[data-theme="christmas"] {
+  --theme-hue: 158;
+  --surface-hue: 158;
+  --primary: oklch(0.47 0.08 158);
+  --primary-foreground: oklch(0.99 0.005 85);
+  --primary-soft: oklch(0.93 0.03 85);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.93 0.03 158);
+  --sidebar-accent-foreground: oklch(0.3 0.06 158);
+  --ring: var(--primary);
+  --sidebar-ring: var(--primary);
+  --attention: oklch(0.58 0.11 78);
+  --attention-soft: oklch(0.94 0.04 85);
+  --attention-foreground: oklch(0.36 0.08 70);
+}
+
+html[data-theme="christmas"].dark,
+[data-theme="christmas"].dark {
+  --primary: oklch(0.78 0.1 85);
+  --primary-foreground: oklch(0.2 0.03 165);
+  --primary-soft: oklch(0.3 0.04 160);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.28 0.035 162);
+  --sidebar-accent-foreground: oklch(0.9 0.03 85);
+  --ring: var(--primary);
+  --sidebar-ring: var(--primary);
+  --attention: oklch(0.8 0.1 85);
+  --attention-soft: oklch(0.32 0.05 80);
+  --attention-foreground: oklch(0.92 0.05 85);
+}
+
 html:is(
   [data-theme="cozy-room"],
   [data-theme="greenhouse-studio"],
-  [data-theme="mountain-observatory"]
+  [data-theme="mountain-observatory"],
+  [data-theme="christmas"]
 ) {
   --surface: oklch(0.96 0.014 var(--surface-hue) / var(--theme-panel-opacity));
   --canvas: oklch(0.965 0.014 var(--theme-hue));
@@ -354,7 +390,8 @@ html:is(
 html.dark:is(
     [data-theme="cozy-room"],
     [data-theme="greenhouse-studio"],
-    [data-theme="mountain-observatory"]
+    [data-theme="mountain-observatory"],
+    [data-theme="christmas"]
   ) {
   --surface: oklch(0.285 0.023 var(--surface-hue) / var(--theme-panel-opacity));
   --canvas: oklch(0.145 0.023 var(--theme-hue));
