@@ -205,6 +205,54 @@ describe("bookmarked only sessions", () => {
     );
     expect(ids(buildStudyPlan(only, progress))).toEqual([first]);
   });
+
+  it("excludes unbookmarked revision problems when bookmarkedOnly is true", () => {
+    const fresh = buildStudyPlan({ ...options, mode: "new", size: 3 }, {});
+    const progress = {
+      [fresh[0].problemId]: { ...defaultEntry(), completed: true },
+      "gfg-bfs": {
+        ...defaultEntry(),
+        completed: true,
+        needsRevision: true,
+        bookmarked: false,
+        lastRevisedAt: "2025-01-02T00:00:00Z",
+      },
+      "gfg-dfs": {
+        ...defaultEntry(),
+        needsRevision: true,
+        bookmarked: true,
+      },
+    };
+    const plan = buildStudyPlan({ ...options, bookmarkedOnly: true }, progress, "2026-12-30");
+    expect(plan.map((item) => item.problemId)).not.toContain("gfg-bfs");
+    expect(plan.map((item) => item.problemId)).toContain("gfg-dfs");
+  });
+
+  it("includes bookmarked revision problems only when due", () => {
+    const today = "2026-12-30";
+    const dueProgress = {
+      "gfg-dfs": {
+        ...defaultEntry(),
+        needsRevision: true,
+        bookmarked: true,
+        lastRevisedAt: "2025-01-02T00:00:00Z",
+      },
+    };
+    const duePlan = buildStudyPlan({ ...options, bookmarkedOnly: true }, dueProgress, today);
+    expect(duePlan.map((item) => item.problemId)).toContain("gfg-dfs");
+
+    const futureProgress = {
+      "gfg-dfs": {
+        ...defaultEntry(),
+        needsRevision: true,
+        bookmarked: true,
+        lastRevisedAt: "2099-01-01T00:00:00Z",
+        nextReviewAt: "2099-01-01",
+      },
+    };
+    const futurePlan = buildStudyPlan({ ...options, bookmarkedOnly: true }, futureProgress, today);
+    expect(futurePlan.map((item) => item.problemId)).not.toContain("gfg-dfs");
+  });
 });
 
 describe("Bookmarked only on the Study page", () => {
