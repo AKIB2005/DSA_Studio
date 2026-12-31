@@ -441,7 +441,8 @@ describe("Christmas theme preset", () => {
     const christmasCard = screen.getByRole("button", { name: /Christmas/i });
     expect(christmasCard).toBeTruthy();
 
-    const thumb = screen.getByAltText("Christmas") as HTMLImageElement;
+    const thumb = christmasCard.querySelector("img") as HTMLImageElement;
+    expect(thumb).toBeTruthy();
     expect(thumb.getAttribute("src")).toBe("/themes/christmas/thumb-day.webp");
 
     // No full-size preset artwork is mounted while Clean Slate is selected.

@@ -169,10 +169,10 @@ test("workspace and study tools collapse independently", async ({ page }) => {
 });
 
 const surfaceHues = {
-  "clean-slate": 242,
-  "cozy-room": 13,
-  "greenhouse-studio": 180,
-  "mountain-observatory": 280,
+  "clean-slate": null,
+  "cozy-room": 32,
+  "greenhouse-studio": 152,
+  "mountain-observatory": 258,
   christmas: 158,
 };
 
@@ -186,6 +186,32 @@ for (const mode of ["light", "dark"]) {
       await page.goto("/");
 
       const banner = page.getByRole("banner");
+      const backdrop = page.locator(".workspace-backdrop");
+      const slate = {
+        light: {
+          canvas: "rgb(239, 239, 235)",
+          surface: "rgb(250, 251, 247)",
+          card: "rgb(253, 253, 249)",
+          hero: "rgb(36, 57, 52)",
+          accent: "rgb(37, 73, 65)",
+          selected: "rgb(224, 237, 207)",
+          goal: "rgb(222, 238, 246)",
+          library: "rgb(238, 231, 250)",
+          review: "rgb(247, 236, 211)",
+        },
+        dark: {
+          canvas: "rgb(24, 28, 29)",
+          surface: "rgb(35, 41, 42)",
+          card: "rgb(37, 43, 44)",
+          hero: "rgb(38, 61, 54)",
+          accent: "rgb(181, 217, 176)",
+          selected: "rgb(44, 65, 49)",
+          goal: "rgb(44, 70, 83)",
+          library: "rgb(61, 53, 78)",
+          review: "rgb(73, 61, 44)",
+        },
+      };
+      const palette = slate[mode];
       const progress = page.locator(".bg-surface").filter({
         has: page.getByText("DSA Progress", { exact: true }),
       });
@@ -196,15 +222,74 @@ for (const mode of ["light", "dark"]) {
         await page.reload();
         await expect(page.locator("html")).toHaveAttribute("data-theme", preset);
         const isCleanSlate = preset === "clean-slate";
-        const tones = isCleanSlate
-          ? { light: "0.987 0.004", dark: "0.245 0.018" }
-          : { light: "0.96 0.014", dark: "0.285 0.023" };
-        const opacity = isCleanSlate ? "" : " / 0.96";
-        const tone = tones[mode];
-        const surface = `oklch(${tone} ${hue}${opacity})`;
+        const tone = mode === "dark" ? "0.245 0.017" : "0.975 0.01";
+        const surface = isCleanSlate ? palette.surface : `oklch(${tone} ${hue} / 0.96)`;
         await expect(progress).toHaveCSS("background-color", surface);
         await expect(banner).not.toHaveCSS("background-color", surface);
+        await expect(backdrop).toHaveCSS("background-image", "none");
+        if (isCleanSlate) {
+          await expect(backdrop).toHaveCSS("background-color", palette.canvas);
+          await expect(banner).toHaveCSS("background-color", palette.card);
+          await expect(banner).toHaveCSS("background-image", "none");
+          const hero = page.locator(".dashboard-hero");
+          await expect(hero).toHaveCSS("background-color", palette.hero);
+          await expect(hero.getByRole("link", { name: "Study sessions" })).toHaveCSS(
+            "background-color",
+            "rgb(197, 230, 143)",
+          );
+          await expect(page.locator(".dashboard-goal-icon")).toHaveCSS(
+            "background-color",
+            palette.goal,
+          );
+          await expect(page.locator('.dashboard-stat-icon[data-tone="library"]')).toHaveCSS(
+            "background-color",
+            palette.library,
+          );
+          await expect(page.locator('.dashboard-stat-icon[data-tone="review"]')).toHaveCSS(
+            "background-color",
+            palette.review,
+          );
+
+          const mobile = page.viewportSize().width < 768;
+          if (mobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();
+          const dashboard = page
+            .getByRole("navigation", { name: "Workspace", exact: true })
+            .getByRole("link", { name: "Dashboard" });
+          await expect(dashboard).toHaveCSS("background-color", palette.selected);
+          if (mobile) await page.getByRole("button", { name: "Close sidebar" }).click();
+        } else {
+          await expect(banner).toHaveCSS("background-image", "none");
+        }
       }
+
+      const themeTrigger = page.getByRole("button", { name: "Open theme library" });
+      await themeTrigger.click();
+      const library = page.getByRole("dialog", { name: "Theme Library" });
+      const preview = page.locator(".clean-slate-preview");
+      await expect(preview).toHaveCSS("background-color", palette.canvas);
+      await expect(preview.locator(".clean-slate-preview-window span").last()).toHaveCSS(
+        "border-inline-start-color",
+        palette.accent,
+      );
+      const modeControls = library.getByRole("group", { name: "Color mode" });
+      const nextMode = modeControls.getByRole("button", {
+        name: mode === "dark" ? "Light" : "Dark",
+      });
+      await expect(nextMode).toHaveAttribute("aria-pressed", "false");
+      await nextMode.click();
+      await expect(nextMode).toHaveAttribute("aria-pressed", "true");
+      await expect(preview).toHaveCSS(
+        "background-color",
+        slate[mode === "dark" ? "light" : "dark"].canvas,
+      );
+      await expect(
+        library.locator(
+          `img[src$="/mountain-observatory/thumb-${mode === "dark" ? "day" : "night"}.webp"]`,
+        ),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(library).toBeHidden();
+      await expect(themeTrigger).toBeFocused();
     },
   );
 }
