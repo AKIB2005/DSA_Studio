@@ -286,17 +286,19 @@ html[data-theme="clean-slate"] {
   --gold: #8e661c;
 
   --dashboard-sky: #275c78;
-  --dashboard-sky-bg: #deeef6;
+  --dashboard-sky-bg: #d3e8f5;
+  --dashboard-sky-surface: #edf5fa;
   --dashboard-violet: #5c4781;
-  --dashboard-violet-bg: #eee7fa;
+  --dashboard-violet-bg: #e6dcf5;
+  --dashboard-violet-surface: #f4eff9;
   --dashboard-green: #356646;
-  --dashboard-green-bg: #e5f0e2;
+  --dashboard-green-bg: #dcebd6;
+  --dashboard-green-surface: #eff5eb;
   --dashboard-amber: #79501f;
-  --dashboard-amber-bg: #f7ecd3;
+  --dashboard-amber-bg: #f3e4bf;
+  --dashboard-amber-surface: #faf4e5;
   --dashboard-progress-ink: #275f59;
   --dashboard-progress-wash: #d8eee7;
-  --dashboard-stat-wash: 58%;
-  --dashboard-goal-wash: 66%;
   --dashboard-hero-bg: #243934;
   --dashboard-hero-border: #344d46;
   --dashboard-hero-text: #f3f6ed;
@@ -340,17 +342,19 @@ html.dark[data-theme="clean-slate"] {
   --gold: #deba75;
 
   --dashboard-sky: #a9d4ec;
-  --dashboard-sky-bg: #2f4b5d;
+  --dashboard-sky-bg: #35536a;
+  --dashboard-sky-surface: #253640;
   --dashboard-violet: #d0bcef;
-  --dashboard-violet-bg: #453955;
+  --dashboard-violet-bg: #4e4164;
+  --dashboard-violet-surface: #2f283b;
   --dashboard-green: #a7d3aa;
-  --dashboard-green-bg: #304638;
+  --dashboard-green-bg: #375745;
+  --dashboard-green-surface: #27382e;
   --dashboard-amber: #edcb91;
-  --dashboard-amber-bg: #54432f;
+  --dashboard-amber-bg: #604a30;
+  --dashboard-amber-surface: #382f23;
   --dashboard-progress-ink: #9cded0;
   --dashboard-progress-wash: #294742;
-  --dashboard-stat-wash: 51%;
-  --dashboard-goal-wash: 65%;
   --dashboard-hero-bg: #263d36;
   --workspace-panel-shadow: 0 1px 3px rgb(0 0 0 / 0.22);
 }
@@ -387,7 +391,6 @@ html.dark[data-theme="clean-slate"] {
 
 html[data-theme="clean-slate"] .dashboard-hero {
   background-color: var(--dashboard-hero-bg);
-  background-image: radial-gradient(ellipse at 93% 0%, #557f8a66, transparent 65%);
   border-color: var(--dashboard-hero-border);
   color: var(--dashboard-hero-text);
 }
@@ -419,36 +422,37 @@ html[data-theme="clean-slate"] .dashboard-browse:hover {
 }
 
 html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic {
-  background: linear-gradient(145deg, #385361, #29433c);
-  border-color: #698b8e;
+  background: #2e4640;
+  border-color: #547168;
 }
 
 html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic::before,
 html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic::after {
-  border-color: var(--dashboard-hero-muted);
+  border-color: #9cb5a7;
 }
 
 html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic span {
   --node-color: var(--dashboard-hero-action);
 
-  border-color: var(--dashboard-hero-bg);
+  inline-size: 1.5rem;
+  border: none;
+  border-radius: 0.375rem;
+  box-shadow: none;
 }
 
 html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic span:nth-child(2) {
   --node-color: #a9d4ec;
+  inline-size: 1.25rem;
 }
 
 html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic span:nth-child(3) {
-  --node-color: #edcb91;
+  --node-color: #f2b59a;
+  inline-size: 1.25rem;
 }
 
 html[data-theme="clean-slate"] .dashboard-goal {
-  background-image: linear-gradient(
-    145deg,
-    color-mix(in oklab, var(--dashboard-sky-bg) var(--dashboard-goal-wash), transparent),
-    transparent 75%
-  );
-  border-color: color-mix(in oklab, var(--dashboard-sky) 17%, var(--border));
+  background-color: var(--dashboard-sky-surface);
+  border-color: color-mix(in oklab, var(--dashboard-sky) 22%, var(--border));
 }
 
 html[data-theme="clean-slate"] .dashboard-goal-icon {
@@ -462,12 +466,7 @@ html[data-theme="clean-slate"] .dashboard-goal-target {
 }
 
 html[data-theme="clean-slate"] .dashboard-progress {
-  background-image: linear-gradient(
-    105deg,
-    color-mix(in oklab, var(--dashboard-progress-wash) 54%, transparent),
-    transparent 80%
-  );
-  border-color: color-mix(in oklab, var(--dashboard-progress-ink) 14%, var(--border));
+  border-color: color-mix(in oklab, var(--dashboard-progress-ink) 20%, var(--border));
 }
 
 html[data-theme="clean-slate"] .dashboard-progress-percent {
@@ -496,29 +495,29 @@ html[data-theme="clean-slate"] .dashboard-progress [role="progressbar"] > .bg-pr
 html[data-theme="clean-slate"] .dashboard-stat[data-tone="library"] {
   --dashboard-stat-ink: var(--dashboard-violet);
   --dashboard-stat-tint: var(--dashboard-violet-bg);
+  --dashboard-stat-surface: var(--dashboard-violet-surface);
 }
 
 html[data-theme="clean-slate"] .dashboard-stat[data-tone="solved"] {
   --dashboard-stat-ink: var(--dashboard-green);
   --dashboard-stat-tint: var(--dashboard-green-bg);
+  --dashboard-stat-surface: var(--dashboard-green-surface);
 }
 
 html[data-theme="clean-slate"] .dashboard-stat[data-tone="remaining"] {
   --dashboard-stat-ink: var(--dashboard-sky);
   --dashboard-stat-tint: var(--dashboard-sky-bg);
+  --dashboard-stat-surface: var(--dashboard-sky-surface);
 }
 
 html[data-theme="clean-slate"] .dashboard-stat[data-tone="review"] {
   --dashboard-stat-ink: var(--dashboard-amber);
   --dashboard-stat-tint: var(--dashboard-amber-bg);
+  --dashboard-stat-surface: var(--dashboard-amber-surface);
 }
 
 html[data-theme="clean-slate"] .dashboard-stat[data-tone] {
-  background-image: linear-gradient(
-    155deg,
-    color-mix(in oklab, var(--dashboard-stat-tint) var(--dashboard-stat-wash), transparent),
-    transparent 95%
-  );
+  background-color: var(--dashboard-stat-surface);
   border-color: color-mix(in oklab, var(--dashboard-stat-ink) 19%, var(--border));
 }
 
@@ -534,6 +533,29 @@ html[data-theme="clean-slate"] .dashboard-stat[data-tone] .dashboard-stat-icon {
 
 html[data-theme="clean-slate"] .dashboard-stat[data-tone] :is(.dashboard-stat-value, svg) {
   color: var(--dashboard-stat-ink);
+}
+
+html[data-theme="clean-slate"] .dashboard-difficulty[data-tone="easy"] {
+  --dashboard-difficulty-ink: var(--easy);
+  --dashboard-difficulty-track: var(--easy-bg);
+}
+
+html[data-theme="clean-slate"] .dashboard-difficulty[data-tone="medium"] {
+  --dashboard-difficulty-ink: var(--medium);
+  --dashboard-difficulty-track: var(--medium-bg);
+}
+
+html[data-theme="clean-slate"] .dashboard-difficulty[data-tone="hard"] {
+  --dashboard-difficulty-ink: var(--hard);
+  --dashboard-difficulty-track: var(--hard-bg);
+}
+
+html[data-theme="clean-slate"] .dashboard-difficulty [role="progressbar"] {
+  background: var(--dashboard-difficulty-track);
+}
+
+html[data-theme="clean-slate"] .dashboard-difficulty [role="progressbar"] > .bg-primary {
+  background: var(--dashboard-difficulty-ink);
 }
 
 html[data-theme="clean-slate"]

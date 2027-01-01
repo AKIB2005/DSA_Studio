@@ -194,9 +194,10 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(36, 57, 52)",
           accent: "rgb(37, 73, 65)",
           selected: "rgb(224, 237, 207)",
-          goal: "rgb(222, 238, 246)",
-          library: "rgb(238, 231, 250)",
-          review: "rgb(247, 236, 211)",
+          goal: "rgb(211, 232, 245)",
+          coolSurface: "rgb(237, 245, 250)",
+          library: "rgb(230, 220, 245)",
+          review: "rgb(243, 228, 191)",
         },
         dark: {
           canvas: "rgb(24, 28, 29)",
@@ -205,9 +206,10 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(38, 61, 54)",
           accent: "rgb(181, 217, 176)",
           selected: "rgb(44, 65, 49)",
-          goal: "rgb(47, 75, 93)",
-          library: "rgb(69, 57, 85)",
-          review: "rgb(84, 67, 47)",
+          goal: "rgb(53, 83, 106)",
+          coolSurface: "rgb(37, 54, 64)",
+          library: "rgb(78, 65, 100)",
+          review: "rgb(96, 74, 48)",
         },
       };
       const palette = slate[mode];
@@ -252,8 +254,10 @@ for (const mode of ["light", "dark"]) {
             "background-color",
             palette.goal,
           );
-          await expect(remaining).toHaveCSS("background-image", /linear-gradient/);
-          await expect(progress).toHaveCSS("background-image", /linear-gradient/);
+          await expect(remaining).toHaveCSS("background-color", palette.coolSurface);
+          for (const panel of [hero, page.locator(".dashboard-goal"), progress, remaining]) {
+            await expect(panel).toHaveCSS("background-image", "none");
+          }
 
           const mobile = page.viewportSize().width < 768;
           if (mobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();

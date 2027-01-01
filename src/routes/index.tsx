@@ -491,7 +491,10 @@ function DiffProgress({
     hard: "text-hard-foreground bg-hard-bg",
   } as const;
   return (
-    <div className="h-full min-h-[clamp(7rem,15vh,9rem)] rounded-xl border border-border/70 bg-surface px-4 py-[clamp(0.875rem,1.8vh,1.35rem)] sm:px-5">
+    <div
+      data-tone={tone}
+      className="dashboard-difficulty h-full min-h-[clamp(7rem,15vh,9rem)] rounded-xl border border-border/70 bg-surface px-4 py-[clamp(0.875rem,1.8vh,1.35rem)] sm:px-5"
+    >
       <div className="flex items-center justify-between gap-3">
         <span className="truncate text-fluid-sm font-semibold text-foreground">{label}</span>
         <span
