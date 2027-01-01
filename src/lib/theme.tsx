@@ -278,6 +278,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setIsArtworkEnabledState(event.newValue !== "false");
       } else if (event.key === STORAGE_KEY_AMBIENT_GLOW) {
         setIsAmbientGlowEnabledState(event.newValue === "true");
+      } else if (event.key === null) {
+        setIsAmbientGlowEnabledState(false);
       }
     }
 

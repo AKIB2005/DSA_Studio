@@ -127,6 +127,27 @@ describe("ambient glow background effect", () => {
     });
     expect(screen.queryByTestId("ambient-glow-layer")).toBeNull();
     expect(document.documentElement.getAttribute("data-theme-ambient")).toBe("false");
+
+    // Re-enable and verify a cross-tab localStorage.clear() (key: null) turns glow off.
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: STORAGE_KEY_AMBIENT_GLOW,
+          newValue: "true",
+        }),
+      );
+    });
+    expect(screen.getByTestId("ambient-glow-layer")).toBeTruthy();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: null,
+        }),
+      );
+    });
+    expect(screen.queryByTestId("ambient-glow-layer")).toBeNull();
+    expect(document.documentElement.getAttribute("data-theme-ambient")).toBe("false");
   });
 
   it("stays compatible with light/dark mode and artwork on/off", async () => {
