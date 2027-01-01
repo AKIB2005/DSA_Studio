@@ -194,9 +194,14 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(36, 57, 52)",
           accent: "rgb(37, 73, 65)",
           selected: "rgb(224, 237, 207)",
-          goal: "rgb(222, 238, 246)",
-          library: "rgb(238, 231, 250)",
-          review: "rgb(247, 236, 211)",
+          goalIcon: "rgb(181, 216, 237)",
+          goalSurface: "rgb(222, 237, 247)",
+          stats: {
+            library: ["rgb(229, 213, 245)", "rgb(214, 191, 240)"],
+            solved: ["rgb(215, 233, 200)", "rgb(196, 222, 192)"],
+            remaining: ["rgb(207, 230, 243)", "rgb(181, 216, 237)"],
+            review: ["rgb(247, 227, 175)", "rgb(237, 208, 146)"],
+          },
         },
         dark: {
           canvas: "rgb(24, 28, 29)",
@@ -205,9 +210,14 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(38, 61, 54)",
           accent: "rgb(181, 217, 176)",
           selected: "rgb(44, 65, 49)",
-          goal: "rgb(44, 70, 83)",
-          library: "rgb(61, 53, 78)",
-          review: "rgb(73, 61, 44)",
+          goalIcon: "rgb(53, 83, 106)",
+          goalSurface: "rgb(37, 54, 64)",
+          stats: {
+            library: ["rgb(47, 40, 59)", "rgb(78, 65, 100)"],
+            solved: ["rgb(39, 56, 46)", "rgb(55, 87, 69)"],
+            remaining: ["rgb(37, 54, 64)", "rgb(53, 83, 106)"],
+            review: ["rgb(56, 47, 35)", "rgb(96, 74, 48)"],
+          },
         },
       };
       const palette = slate[mode];
@@ -236,18 +246,25 @@ for (const mode of ["light", "dark"]) {
             "background-color",
             "rgb(197, 230, 143)",
           );
-          await expect(page.locator(".dashboard-goal-icon")).toHaveCSS(
+          const goal = page.locator(".dashboard-goal");
+          await expect(goal).toHaveCSS("background-color", palette.goalSurface);
+          await expect(goal.locator(".dashboard-goal-icon")).toHaveCSS(
             "background-color",
-            palette.goal,
+            palette.goalIcon,
           );
-          await expect(page.locator('.dashboard-stat-icon[data-tone="library"]')).toHaveCSS(
-            "background-color",
-            palette.library,
-          );
-          await expect(page.locator('.dashboard-stat-icon[data-tone="review"]')).toHaveCSS(
-            "background-color",
-            palette.review,
-          );
+
+          for (const [name, [surfaceColor, iconColor]] of Object.entries(palette.stats)) {
+            const stat = page.locator(`.dashboard-stat[data-tone="${name}"]`);
+            await expect(stat).toHaveCSS("background-color", surfaceColor);
+            await expect(stat).toHaveCSS("background-image", "none");
+            await expect(stat.locator(".dashboard-stat-icon")).toHaveCSS(
+              "background-color",
+              iconColor,
+            );
+          }
+          for (const panel of [hero, goal, progress]) {
+            await expect(panel).toHaveCSS("background-image", "none");
+          }
 
           const mobile = page.viewportSize().width < 768;
           if (mobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();
