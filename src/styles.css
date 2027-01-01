@@ -286,17 +286,18 @@ html[data-theme="clean-slate"] {
   --gold: #8e661c;
 
   --dashboard-sky: #275c78;
-  --dashboard-sky-bg: #d3e8f5;
-  --dashboard-sky-surface: #edf5fa;
+  --dashboard-sky-bg: #b5d8ed;
+  --dashboard-sky-surface: #cfe6f3;
+  --dashboard-goal-surface: #deedf7;
   --dashboard-violet: #5c4781;
-  --dashboard-violet-bg: #e6dcf5;
-  --dashboard-violet-surface: #f4eff9;
+  --dashboard-violet-bg: #d6bff0;
+  --dashboard-violet-surface: #e5d5f5;
   --dashboard-green: #356646;
-  --dashboard-green-bg: #dcebd6;
-  --dashboard-green-surface: #eff5eb;
+  --dashboard-green-bg: #c4dec0;
+  --dashboard-green-surface: #d7e9c8;
   --dashboard-amber: #79501f;
-  --dashboard-amber-bg: #f3e4bf;
-  --dashboard-amber-surface: #faf4e5;
+  --dashboard-amber-bg: #edd092;
+  --dashboard-amber-surface: #f7e3af;
   --dashboard-progress-ink: #275f59;
   --dashboard-progress-wash: #d8eee7;
   --dashboard-hero-bg: #243934;
@@ -344,6 +345,7 @@ html.dark[data-theme="clean-slate"] {
   --dashboard-sky: #a9d4ec;
   --dashboard-sky-bg: #35536a;
   --dashboard-sky-surface: #253640;
+  --dashboard-goal-surface: var(--dashboard-sky-surface);
   --dashboard-violet: #d0bcef;
   --dashboard-violet-bg: #4e4164;
   --dashboard-violet-surface: #2f283b;
@@ -451,7 +453,7 @@ html[data-theme="clean-slate"] .dashboard-hero .workspace-hero-graphic span:nth-
 }
 
 html[data-theme="clean-slate"] .dashboard-goal {
-  background-color: var(--dashboard-sky-surface);
+  background-color: var(--dashboard-goal-surface);
   border-color: color-mix(in oklab, var(--dashboard-sky) 22%, var(--border));
 }
 

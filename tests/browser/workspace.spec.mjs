@@ -194,10 +194,14 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(36, 57, 52)",
           accent: "rgb(37, 73, 65)",
           selected: "rgb(224, 237, 207)",
-          goal: "rgb(211, 232, 245)",
-          coolSurface: "rgb(237, 245, 250)",
-          library: "rgb(230, 220, 245)",
-          review: "rgb(243, 228, 191)",
+          goalIcon: "rgb(181, 216, 237)",
+          goalSurface: "rgb(222, 237, 247)",
+          stats: {
+            library: ["rgb(229, 213, 245)", "rgb(214, 191, 240)"],
+            solved: ["rgb(215, 233, 200)", "rgb(196, 222, 192)"],
+            remaining: ["rgb(207, 230, 243)", "rgb(181, 216, 237)"],
+            review: ["rgb(247, 227, 175)", "rgb(237, 208, 146)"],
+          },
         },
         dark: {
           canvas: "rgb(24, 28, 29)",
@@ -206,10 +210,14 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(38, 61, 54)",
           accent: "rgb(181, 217, 176)",
           selected: "rgb(44, 65, 49)",
-          goal: "rgb(53, 83, 106)",
-          coolSurface: "rgb(37, 54, 64)",
-          library: "rgb(78, 65, 100)",
-          review: "rgb(96, 74, 48)",
+          goalIcon: "rgb(53, 83, 106)",
+          goalSurface: "rgb(37, 54, 64)",
+          stats: {
+            library: ["rgb(47, 40, 59)", "rgb(78, 65, 100)"],
+            solved: ["rgb(39, 56, 46)", "rgb(55, 87, 69)"],
+            remaining: ["rgb(37, 54, 64)", "rgb(53, 83, 106)"],
+            review: ["rgb(56, 47, 35)", "rgb(96, 74, 48)"],
+          },
         },
       };
       const palette = slate[mode];
@@ -238,24 +246,23 @@ for (const mode of ["light", "dark"]) {
             "background-color",
             "rgb(197, 230, 143)",
           );
-          await expect(page.locator(".dashboard-goal-icon")).toHaveCSS(
+          const goal = page.locator(".dashboard-goal");
+          await expect(goal).toHaveCSS("background-color", palette.goalSurface);
+          await expect(goal.locator(".dashboard-goal-icon")).toHaveCSS(
             "background-color",
-            palette.goal,
+            palette.goalIcon,
           );
-          await expect(
-            page.locator('.dashboard-stat[data-tone="library"] .dashboard-stat-icon'),
-          ).toHaveCSS("background-color", palette.library);
-          await expect(
-            page.locator('.dashboard-stat[data-tone="review"] .dashboard-stat-icon'),
-          ).toHaveCSS("background-color", palette.review);
 
-          const remaining = page.locator('.dashboard-stat[data-tone="remaining"]');
-          await expect(remaining.locator(".dashboard-stat-icon")).toHaveCSS(
-            "background-color",
-            palette.goal,
-          );
-          await expect(remaining).toHaveCSS("background-color", palette.coolSurface);
-          for (const panel of [hero, page.locator(".dashboard-goal"), progress, remaining]) {
+          for (const [name, [surfaceColor, iconColor]] of Object.entries(palette.stats)) {
+            const stat = page.locator(`.dashboard-stat[data-tone="${name}"]`);
+            await expect(stat).toHaveCSS("background-color", surfaceColor);
+            await expect(stat).toHaveCSS("background-image", "none");
+            await expect(stat.locator(".dashboard-stat-icon")).toHaveCSS(
+              "background-color",
+              iconColor,
+            );
+          }
+          for (const panel of [hero, goal, progress]) {
             await expect(panel).toHaveCSS("background-image", "none");
           }
 
