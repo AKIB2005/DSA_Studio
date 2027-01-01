@@ -205,9 +205,9 @@ for (const mode of ["light", "dark"]) {
           hero: "rgb(38, 61, 54)",
           accent: "rgb(181, 217, 176)",
           selected: "rgb(44, 65, 49)",
-          goal: "rgb(44, 70, 83)",
-          library: "rgb(61, 53, 78)",
-          review: "rgb(73, 61, 44)",
+          goal: "rgb(47, 75, 93)",
+          library: "rgb(69, 57, 85)",
+          review: "rgb(84, 67, 47)",
         },
       };
       const palette = slate[mode];
@@ -240,14 +240,20 @@ for (const mode of ["light", "dark"]) {
             "background-color",
             palette.goal,
           );
-          await expect(page.locator('.dashboard-stat-icon[data-tone="library"]')).toHaveCSS(
+          await expect(
+            page.locator('.dashboard-stat[data-tone="library"] .dashboard-stat-icon'),
+          ).toHaveCSS("background-color", palette.library);
+          await expect(
+            page.locator('.dashboard-stat[data-tone="review"] .dashboard-stat-icon'),
+          ).toHaveCSS("background-color", palette.review);
+
+          const remaining = page.locator('.dashboard-stat[data-tone="remaining"]');
+          await expect(remaining.locator(".dashboard-stat-icon")).toHaveCSS(
             "background-color",
-            palette.library,
+            palette.goal,
           );
-          await expect(page.locator('.dashboard-stat-icon[data-tone="review"]')).toHaveCSS(
-            "background-color",
-            palette.review,
-          );
+          await expect(remaining).toHaveCSS("background-image", /linear-gradient/);
+          await expect(progress).toHaveCSS("background-image", /linear-gradient/);
 
           const mobile = page.viewportSize().width < 768;
           if (mobile) await page.getByRole("button", { name: "Toggle sidebar" }).click();
