@@ -18,6 +18,7 @@ import {
 const STORAGE_KEY_MODE = "dsa-sheet-theme";
 const STORAGE_KEY_PRESET = "dsa-studio-theme-preset";
 const STORAGE_KEY_ARTWORK = "dsa-studio-theme-artwork";
+const STORAGE_KEY_AMBIENT_GLOW = "dsa-studio-theme-ambient-glow";
 
 export type ThemeMode = "light" | "dark";
 export type Theme = ThemeMode; // backward compatibility
@@ -128,6 +129,7 @@ interface ThemeContextType {
   mode: ThemeMode;
   preset: ThemePresetId;
   isArtworkEnabled: boolean;
+  isAmbientGlowEnabled: boolean;
   isPreferenceRestored: boolean;
   customBackgroundUrl: string | null;
   hasCustomBackground: boolean;
@@ -137,6 +139,7 @@ interface ThemeContextType {
   setPreset: (p: ThemePresetId) => void;
   cyclePreset: () => void;
   setIsArtworkEnabled: (enabled: boolean) => void;
+  setIsAmbientGlowEnabled: (enabled: boolean) => void;
   setCustomBackground: (bg: CustomBackgroundInput) => Promise<void>;
   removeCustomBackground: () => Promise<void>;
 }
@@ -158,6 +161,7 @@ function apply(
   presetId: ThemePresetId,
   isArtworkEnabled: boolean,
   hasCustomBackground: boolean,
+  isAmbientGlowEnabled: boolean,
 ) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -167,6 +171,7 @@ function apply(
   const preset = getThemePreset(presetId);
   const activeArtwork = (preset.hasArtwork || hasCustomBackground) && isArtworkEnabled;
   root.setAttribute("data-theme-artwork", activeArtwork ? "true" : "false");
+  root.setAttribute("data-theme-ambient", isAmbientGlowEnabled ? "true" : "false");
 }
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -175,6 +180,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>("light");
   const [preset, setPresetState] = useState<ThemePresetId>(DEFAULT_THEME_PRESET);
   const [isArtworkEnabled, setIsArtworkEnabledState] = useState<boolean>(true);
+  const [isAmbientGlowEnabled, setIsAmbientGlowEnabledState] = useState<boolean>(false);
   const [isPreferenceRestored, setIsPreferenceRestored] = useState<boolean>(false);
   const [customBackgroundUrl, setCustomBackgroundUrl] = useState<string | null>(null);
   const customUrlRef = useRef<string | null>(null);
@@ -208,21 +214,38 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const storedArtwork = localStorage.getItem(STORAGE_KEY_ARTWORK);
       const initialArtwork = storedArtwork !== null ? storedArtwork === "true" : true;
 
+      const storedAmbientGlow = localStorage.getItem(STORAGE_KEY_AMBIENT_GLOW);
+      const initialAmbientGlow = storedAmbientGlow === "true";
+
       setModeState(initialMode);
       setPresetState(initialPreset);
       setIsArtworkEnabledState(initialArtwork);
+      setIsAmbientGlowEnabledState(initialAmbientGlow);
       setIsPreferenceRestored(true);
-      apply(initialMode, initialPreset, initialArtwork, Boolean(customUrlRef.current));
+      apply(
+        initialMode,
+        initialPreset,
+        initialArtwork,
+        Boolean(customUrlRef.current),
+        initialAmbientGlow,
+      );
     } catch {
       setIsPreferenceRestored(true);
-      apply("light", DEFAULT_THEME_PRESET, true, Boolean(customUrlRef.current));
+      apply("light", DEFAULT_THEME_PRESET, true, Boolean(customUrlRef.current), false);
     }
   }, []);
 
   useIsomorphicLayoutEffect(() => {
     if (!isPreferenceRestored) return;
-    apply(mode, preset, isArtworkEnabled, Boolean(customBackgroundUrl));
-  }, [mode, preset, isArtworkEnabled, customBackgroundUrl, isPreferenceRestored]);
+    apply(mode, preset, isArtworkEnabled, Boolean(customBackgroundUrl), isAmbientGlowEnabled);
+  }, [
+    mode,
+    preset,
+    isArtworkEnabled,
+    isAmbientGlowEnabled,
+    customBackgroundUrl,
+    isPreferenceRestored,
+  ]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -253,6 +276,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       } else if (event.key === STORAGE_KEY_ARTWORK) {
         artworkToggleVersionRef.current += 1;
         setIsArtworkEnabledState(event.newValue !== "false");
+      } else if (event.key === STORAGE_KEY_AMBIENT_GLOW) {
+        setIsAmbientGlowEnabledState(event.newValue === "true");
       }
     }
 
@@ -291,6 +316,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setIsArtworkEnabledState(enabled);
     try {
       localStorage.setItem(STORAGE_KEY_ARTWORK, String(enabled));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setIsAmbientGlowEnabled = useCallback((enabled: boolean) => {
+    setIsAmbientGlowEnabledState(enabled);
+    try {
+      localStorage.setItem(STORAGE_KEY_AMBIENT_GLOW, String(enabled));
     } catch {
       // ignore
     }
@@ -342,6 +376,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       mode,
       preset,
       isArtworkEnabled,
+      isAmbientGlowEnabled,
       isPreferenceRestored,
       customBackgroundUrl,
       hasCustomBackground: Boolean(customBackgroundUrl),
@@ -351,6 +386,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setPreset,
       cyclePreset,
       setIsArtworkEnabled,
+      setIsAmbientGlowEnabled,
       setCustomBackground,
       removeCustomBackground,
     }),
@@ -358,6 +394,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       mode,
       preset,
       isArtworkEnabled,
+      isAmbientGlowEnabled,
       isPreferenceRestored,
       customBackgroundUrl,
       setMode,
@@ -365,6 +402,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setPreset,
       cyclePreset,
       setIsArtworkEnabled,
+      setIsAmbientGlowEnabled,
       setCustomBackground,
       removeCustomBackground,
     ],
@@ -381,6 +419,7 @@ export function useTheme() {
       mode: "light" as ThemeMode,
       preset: DEFAULT_THEME_PRESET,
       isArtworkEnabled: true,
+      isAmbientGlowEnabled: false,
       isPreferenceRestored: false,
       customBackgroundUrl: null as string | null,
       hasCustomBackground: false,
@@ -390,6 +429,7 @@ export function useTheme() {
       setPreset: () => {},
       cyclePreset: () => {},
       setIsArtworkEnabled: () => {},
+      setIsAmbientGlowEnabled: () => {},
       setCustomBackground: async () => {},
       removeCustomBackground: async () => {},
     };
