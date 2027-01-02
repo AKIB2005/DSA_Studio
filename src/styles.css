@@ -772,6 +772,71 @@ html[data-theme-artwork="true"] {
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.18) 65%);
 }
 
+/* Optional subtle ambient edge glow — follows the active theme tokens. */
+.workspace-ambient-glow {
+  opacity: 0.72;
+  background-image:
+    radial-gradient(
+      ellipse 62% 50% at 14% 12%,
+      color-mix(in oklab, var(--primary) 16%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 58% 48% at 88% 18%,
+      color-mix(in oklab, var(--attention, var(--primary)) 12%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 66% 52% at 52% 96%,
+      color-mix(in oklab, var(--primary) 11%, transparent),
+      transparent 75%
+    );
+  transform-origin: center;
+}
+
+.dark .workspace-ambient-glow {
+  opacity: 0.85;
+  background-image:
+    radial-gradient(
+      ellipse 62% 50% at 14% 12%,
+      color-mix(in oklab, var(--primary) 22%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 58% 48% at 88% 18%,
+      color-mix(in oklab, var(--attention, var(--primary)) 16%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 66% 52% at 52% 96%,
+      color-mix(in oklab, var(--primary) 14%, transparent),
+      transparent 75%
+    );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-ambient-glow {
+    animation: workspace-ambient-drift 18s ease-in-out infinite alternate;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-ambient-glow {
+    animation: none;
+  }
+}
+
+@keyframes workspace-ambient-drift {
+  from {
+    opacity: 0.62;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1.06) translate3d(1%, -1.5%, 0);
+  }
+}
+
 [data-theme-artwork="true"] .bg-card,
 [data-theme-artwork="true"] .bg-surface,
 [data-theme-artwork="true"] .bg-popover {
