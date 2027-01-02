@@ -286,6 +286,40 @@ function BloomControls({ player, audio }: { player: Player; audio: boolean }) {
   );
 }
 
+interface RushControlsProps {
+  practice: boolean;
+  onSelectPractice: (enabled: boolean) => void;
+  onRestartPractice: () => void;
+}
+
+function RushControls({ practice, onSelectPractice, onRestartPractice }: RushControlsProps) {
+  return (
+    <div className="rush-controls" role="region" aria-label="Neon Rush mode and cues">
+      <div className="rush-mode-group">
+        <button type="button" aria-pressed={!practice} onClick={() => onSelectPractice(false)}>
+          Scored run
+        </button>
+        <button type="button" aria-pressed={practice} onClick={() => onSelectPractice(true)}>
+          Practice (untimed)
+        </button>
+        {practice && (
+          <button type="button" onClick={onRestartPractice}>
+            Restart practice
+          </button>
+        )}
+      </div>
+      <div className="rush-cues" aria-label="Shape and color legend">
+        <span className="rush-cue rush-cue-barrier">
+          <span aria-hidden="true">✕</span> Barrier: dodge
+        </span>
+        <span className="rush-cue rush-cue-crystal">
+          <span aria-hidden="true">◆</span> Crystal: {practice ? "practice (no score)" : "+5 pts"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 interface GameProps {
   id: Game3DId;
   audio: boolean;
@@ -311,6 +345,7 @@ function Game({ id, audio, toggleAudio, back, restart }: GameProps) {
   }, [reducedMotion]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [stats, update] = useState<Stats>({ score: 0 });
+  const [rushPractice, setRushPractice] = useState(false);
   const config = games[id];
   const [expiredPop, setExpiredPop] = useState(0);
 
@@ -341,6 +376,7 @@ function Game({ id, audio, toggleAudio, back, restart }: GameProps) {
     function autoPause() {
       if (document.hidden) setPaused(true);
     }
+    if (document.hidden) setPaused(true);
     document.addEventListener("visibilitychange", autoPause);
     return () => {
       cancelled = true;
@@ -398,6 +434,23 @@ function Game({ id, audio, toggleAudio, back, restart }: GameProps) {
       {id === "bloom" && status === "ready" && player.current && (
         <BloomControls player={player.current} audio={audio} />
       )}
+      {id === "rush" && status === "ready" && player.current && (
+        <RushControls
+          practice={rushPractice}
+          onSelectPractice={(nextPractice) => {
+            setRushPractice(nextPractice);
+            setPaused(false);
+            player.current?.setPractice?.(nextPractice);
+            canvas.current?.focus({ preventScroll: true });
+          }}
+          onRestartPractice={() => {
+            setRushPractice(true);
+            setPaused(false);
+            player.current?.setPractice?.(true);
+            canvas.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       <div className="arcade-stage" data-farm={id === "farm"}>
         <canvas
           ref={canvas}
@@ -408,8 +461,10 @@ function Game({ id, audio, toggleAudio, back, restart }: GameProps) {
         <p id={summaryId} className="sr-only" aria-live="polite" aria-atomic="true">
           {ready && !paused && (
             <>
-              {config.name}. {stats.score} {config.unit.toLowerCase()}.
-              {stats.lives !== undefined && " Lives remaining: " + stats.lives + "."}
+              {id === "rush" && stats.practice
+                ? `${config.name}. Untimed practice. ${stats.practiceClears ?? 0} cleared.`
+                : `${config.name}. ${stats.score} ${config.unit.toLowerCase()}.`}
+              {!stats.practice && stats.lives !== undefined && " Lives remaining: " + stats.lives + "."}
               {stats.perfect && " Perfect!"}
               {stats.farm && (
                 <>
@@ -429,13 +484,24 @@ function Game({ id, audio, toggleAudio, back, restart }: GameProps) {
         )}
         {ready && !paused && !stats.farm && (
           <div className="arcade-score">
-            {config.unit} <b>{stats.score}</b>
+            {id === "rush" && stats.practice ? (
+              <>
+                <span className="rush-practice-pill">Practice · Untimed</span>
+                <span>
+                  Cleared <b>{stats.practiceClears ?? 0}</b>
+                </span>
+              </>
+            ) : (
+              <>
+                {config.unit} <b>{stats.score}</b>
+              </>
+            )}
             {id === "bloom" && stats.score > expiredPop && (
               <span key={stats.score} className="bloom-pop" aria-hidden="true">
                 +1
               </span>
             )}
-            {stats.lives !== undefined && (
+            {!stats.practice && stats.lives !== undefined && (
               <span aria-label={stats.lives + " lives"} className="flex gap-1 text-pink-300">
                 {[1, 2, 3].map((n) => (
                   <Heart key={n} size={15} fill={stats.lives! >= n ? "currentColor" : "none"} />
@@ -465,7 +531,22 @@ function Game({ id, audio, toggleAudio, back, restart }: GameProps) {
                 <span>
                   {config.unit} · {stats.score}
                 </span>
-                <button onClick={restart}>Play again</button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button onClick={restart}>Play again</button>
+                  {id === "rush" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRushPractice(true);
+                        setPaused(false);
+                        player.current?.setPractice?.(true);
+                        canvas.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      Practice mode
+                    </button>
+                  )}
+                </div>
               </>
             ) : (
               <>
